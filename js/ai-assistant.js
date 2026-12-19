@@ -811,6 +811,7 @@
     return shapeOperationalResponseV829(question,normalizeEngineResponse(result.data));
   }
   function updateEngineUI(){
+    const chatBadge=document.getElementById('nvAiChatEngineV131');if(chatBadge)chatBadge.textContent=engineLabel();
     const badge=document.getElementById('nvAiEngineBadge');
     if(badge){ badge.className=`nvAiEngineBadge ${engineClass()}`; badge.innerHTML=`<i></i><span>${esc(engineLabel())}</span>`; badge.title=engineState.message||engineLabel(); }
     const usage=document.getElementById('nvAiUsage');
@@ -1308,8 +1309,7 @@
     return renderResponse(entry.response||{title:'Respuesta',body:'Sin contenido.'},entry);
   }
   function welcomeHtml(){
-    const name=String(window.AppState?.session?.fullName||window.AppState?.session?.username||'Cristhian').split(' ')[0];
-    return `<article class="nvAiMessage assistant nvAiWelcome"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><strong>Hola, ${esc(name)}</strong><p>Puedo preparar operaciones y también detectar prioridades, organizar la agenda y generar resúmenes diarios y semanales. Las respuestas permanecerán guardadas en esta conversación aunque la pantalla se actualice.</p><div class="nvAiSuggestions">${['¿Cómo van las ventas hoy?','¿Qué productos dejan mayor utilidad?','¿Qué clientes requieren seguimiento?','¿Tengo stock crítico?'].map(x=>`<button type="button" data-ai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div></div></article>`;
+    return '<div class="nvAiChatWelcomeV131"><strong>¿En qué te ayudo?</strong><p>Pregúntame por tus ventas, tu inventario o tus pedidos.</p></div>';
   }
   function thinkingHtml(){
     return `<article class="nvAiMessage assistant nvAiThinking"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><span class="nvAiTyping"><i></i><i></i><i></i></span><small>${engineState.mode==='external'?'Consultando el motor IA…':'Calculando con los datos locales…'}</small></div></article>`;
@@ -1322,22 +1322,23 @@
   }
   function scrollLatestV824(force=false){
     const feed=document.getElementById('nvAiFeed'); if(!feed) return;
-    const last=feed.lastElementChild; if(!last) return;
-    const nearBottom=window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-220;
-    if(force||nearBottom||pendingQuestion) last.scrollIntoView({behavior:force?'auto':'smooth',block:'end'});
+    const nearBottom=feed.scrollHeight-feed.clientHeight-feed.scrollTop<240;
+    if(force||nearBottom||pendingQuestion)feed.scrollTo({top:feed.scrollHeight,behavior:force?'instant':'smooth'});
   }
   function updateJumpV824(){
     const btn=document.getElementById('nvAiJumpLatestV824'); if(!btn) return;
-    const nearBottom=window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-260;
+    const feed=document.getElementById('nvAiFeed');
+    const nearBottom=!feed||feed.scrollHeight-feed.clientHeight-feed.scrollTop<240;
     btn.classList.toggle('show',!nearBottom&&readConversation().length>2);
   }
   function renderConversation(preserveBottom=true){
     const feed=document.getElementById('nvAiFeed');
     if(!feed) return;
+    const near=feed.scrollHeight-feed.clientHeight-feed.scrollTop<160;
     const entries=readConversation();
     feed.innerHTML=(entries.length?entries.map(renderEntry).join(''):welcomeHtml())+(pendingQuestion?thinkingHtml():'');
     bindInline(feed);
-    if(preserveBottom||pendingQuestion) requestAnimationFrame(()=>scrollLatestV824(false));
+    if((preserveBottom&&near)||pendingQuestion)requestAnimationFrame(()=>scrollLatestV824(true));
     updateJumpV824();
   }
 
@@ -1443,22 +1444,34 @@
   function buildAssistantPage(){
     const {st,cs,ss}=statsSnapshot();
     const main=document.getElementById('mainArea');
-    main.innerHTML=`<section class="nvAiPage nvAiPageV825">
-      <header class="nvAiHead"><button id="nvAiBack" type="button" aria-label="Volver">‹</button><div class="nvAiAvatar">${botSvg()}</div><div><h1>Director Administrativo <span>IA</span></h1><p>Consulta, prepara, organiza y controla operaciones bajo tu aprobación</p></div><div class="nvAiHeadActionsV824"><button id="nvAiThreadsToggleV825" type="button">Chats</button><button id="nvAiNewV824" type="button">＋ Nueva</button><button id="nvAiHistoryV824" type="button">Historial</button></div></header>
+    main.innerHTML=`<section class="nvAiPage nvAiPageV825 nvAiChatFirstV131">
+      <header class="nvAiHead nvAiChatHeadV131"><button id="nvAiBack" type="button" aria-label="Volver">‹</button><div class="nvAiChatTitleV131"><h1>Asistente Natura</h1><small id="nvAiChatEngineV131">${esc(engineLabel())}</small></div><button id="nvAiNewV824" type="button" aria-label="Nuevo chat" title="Nuevo chat">＋</button><button id="nvAiToolsV131" type="button" aria-label="Herramientas del asistente" title="Herramientas" aria-haspopup="dialog">⋯</button></header>
       <div class="nvAiWorkspaceV825">
         <aside class="nvAiThreadPanelV825" id="nvAiThreadPanelV825" aria-label="Conversaciones del asistente"></aside>
-        <main class="nvAiChatColumnV825">
+        <div class="nvAiChatColumnV825" aria-label="Chat con el asistente">
+          <dialog class="nvAiToolsDialogV131" id="nvAiToolsDialogV131" aria-labelledby="nvAiToolsTitleV131">
+            <div class="nvAiToolsHeadV131"><h2 id="nvAiToolsTitleV131">Herramientas del asistente</h2><button type="button" id="nvAiCloseToolsV131" aria-label="Cerrar herramientas">✕</button></div>
+            <div class="nvAiHeadActionsV824"><button id="nvAiThreadsToggleV825" type="button">Chats</button><button id="nvAiHistoryV824" type="button">Historial</button></div>
           <div class="nvAiDirectorModesV830"><span>Modo</span><button type="button" data-ai-mode-v830="auto">Automático</button><button type="button" data-ai-mode-v830="operate">Preparar operación</button><button type="button" data-ai-mode-v830="analyze">Analizar</button><small id="nvAiModeLabelV830">Automático</small></div><div class="nvAiEngineBar"><button type="button" id="nvAiEngineBadge" class="nvAiEngineBadge ${engineClass()}"><i></i><span>${esc(engineLabel())}</span></button><small id="nvAiUsage">${engineState.usage?`${engineState.usage.used}/${engineState.usage.limit} consultas hoy`:'Modo local seguro'}</small><button type="button" id="nvAiAdminCenterV840" class="nvAiAdminCenterButtonV840">Centro <b id="nvAiAdminCenterCountV840">${readActionHistory().filter(x=>x.status==='pending').length+controlAlertsV832().length+readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></button><button type="button" id="nvAiOpenActions">Trabajos <b id="nvAiActionCount">${readActionHistory().filter(x=>x.status==='pending').length}</b></button><button type="button" id="nvAiControlV832">Control <b id="nvAiControlCountV832">${controlAlertsV832().length+readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></button><button type="button" id="nvAiCheckEngine">Comprobar</button><button type="button" id="nvAiRecoverV831">Recuperar</button></div>
           <div class="nvAiExecutiveStripV834"><span>Centro administrativo</span><strong>${esc(executiveOverviewV834().title)}</strong><button type="button" id="nvAiExecutiveOpenV834">Ver prioridades</button></div><div class="nvAiContext"><span>Analizando</span><strong id="nvAiContextLabel">${esc(assistantContext.label)}</strong><small>Datos empresariales autorizados · ninguna operación se ejecuta sin revisión</small></div>
           <section class="nvAiDashboardV824 ${dashboardCollapsedV824()?'collapsed':''}" id="nvAiDashboardV824"><button type="button" class="nvAiDashboardToggleV824" id="nvAiDashboardToggleV824"><span>Panel gerencial <small id="nvAiDashboardStateV824">${dashboardCollapsedV824()?'Mostrar':'Ocultar'}</small></span><b id="nvAiDashboardArrowV824">${dashboardCollapsedV824()?'⌄':'⌃'}</b></button><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b></div><div><small>Seguimientos</small><b id="nvAiStatFollow">${cs.inactive.length}</b></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
-          <div class="nvAiFeed" id="nvAiFeed" aria-live="polite"></div><button type="button" class="nvAiJumpLatestV824" id="nvAiJumpLatestV824" aria-label="Ir al mensaje más reciente">↓</button>
           <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas locales rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos de representantes están pendientes?">Pedidos</button></div>
-          <div class="nvAiComposer"><textarea id="nvAiInput" rows="1" placeholder="Escribe una orden o consulta…" aria-label="Consulta para el asistente" data-nv-no-dirty="true"></textarea><button id="nvAiSend" type="button" aria-label="Enviar">➤</button></div>
-          <p class="nvAiDisclaimer">${externalEngineAllowed()?'Natura Vida busca, calcula y prepara con los datos autorizados. Tú editas, apruebas o rechazas.':'Modo local · sin motor externo conectado. Puedes consultar los datos disponibles y preparar operaciones compatibles. Tú decides qué confirmar.'}</p>
-        </main>
+          </dialog>
+          <div class="nvAiFeed" id="nvAiFeed" aria-live="polite"></div><button type="button" class="nvAiJumpLatestV824" id="nvAiJumpLatestV824" aria-label="Ir al mensaje más reciente">↓</button>
+          <div class="nvAiComposer"><textarea id="nvAiInput" rows="1" placeholder="Escribe tu consulta…"  aria-label="Consulta para el asistente" data-nv-no-dirty="true"></textarea><button id="nvAiSend" type="button" aria-label="Enviar">➤</button></div>
+        </div>
       </div>
     </section>`;
     document.getElementById('nvAiBack').onclick=()=>window.navigateTo(lastNonAiTab||'inicio');
+    const toolsDialog=document.getElementById('nvAiToolsDialogV131');
+    const toolsButton=document.getElementById('nvAiToolsV131');
+    toolsButton.onclick=()=>{if(!toolsDialog.open)toolsDialog.showModal();};
+    document.getElementById('nvAiCloseToolsV131').onclick=()=>toolsDialog.close();
+    toolsDialog.addEventListener('click',event=>{
+      if(event.target===toolsDialog||event.target.closest('#nvAiThreadsToggleV825,#nvAiHistoryV824,#nvAiAdminCenterV840,#nvAiOpenActions,#nvAiControlV832,#nvAiExecutiveOpenV834,[data-nv-ai-local],[data-ai-q]'))toolsDialog.close();
+    },true);
+    document.getElementById('nvAiFeed').addEventListener('scroll',updateJumpV824,{passive:true});
+
     directorModeV830=readDirectorModeV830(); document.querySelectorAll('[data-ai-mode-v830]').forEach(button=>button.onclick=()=>setDirectorModeV830(button.dataset.aiModeV830)); updateDirectorModeUIV830();
     document.getElementById('nvAiThreadsToggleV825').onclick=()=>toggleThreadsV825();
     document.getElementById('nvAiNewV824').onclick=()=>{ if(!window.confirm||window.confirm('¿Iniciar una conversación nueva? La actual quedará guardada en Historial.')) startNewConversationV824(); };
@@ -1476,6 +1489,23 @@
     document.getElementById('nvAiEngineBadge').onclick=()=>document.getElementById('nvAiCheckEngine')?.click();
     document.getElementById('nvAiRecoverV831').onclick=()=>{resetPendingV831();window.showToast?.('Asistente recuperado y listo para una nueva consulta.');};
     const aiInput=document.getElementById('nvAiInput');
+    const chatPage=main.querySelector('.nvAiChatFirstV131'),viewport=window.visualViewport;
+    const fitChat=()=>{
+      if(!chatPage?.isConnected)return;
+      const nav=document.querySelector('nav.bottom');
+      const y=Math.max(0,chatPage.getBoundingClientRect().top);
+      const h=viewport?.height||innerHeight;
+      const hasKeyboard=!!viewport&&innerHeight-h>120&&document.activeElement===aiInput;
+      const navTop=hasKeyboard?h:(nav?.getBoundingClientRect().top||h);
+      chatPage.classList.toggle('has-keyboard',hasKeyboard);
+      chatPage.style.setProperty('--nv131-chat-height',Math.max(240,Math.min(h,navTop)-y-8)+'px');
+    };
+    fitChat();
+    if(viewport){
+      viewport.addEventListener('resize',fitChat);
+      new MutationObserver((_,o)=>{if(!chatPage.isConnected){viewport.removeEventListener('resize',fitChat);o.disconnect();}}).observe(main,{childList:true});
+    }
+
     aiInput.value=readComposerDraft();
     aiInput.addEventListener('input',()=>{saveComposerDraft(aiInput.value);autoGrowComposerV831(aiInput);});
     autoGrowComposerV831(aiInput);
@@ -1507,12 +1537,14 @@
   }
 
   function closeSheet(){ document.getElementById('nvAiOverlay')?.remove(); }
-  function openFull(question=''){
+  async function openFull(question=''){
     assistantContext=currentContext();
     lastNonAiTab=assistantContext.tab==='asistente-ia'?'inicio':assistantContext.tab;
     closeSheet();
-    window.navigateTo('asistente-ia');
-    if(question) setTimeout(()=>ask(question),80);
+    await window.navigateTo('asistente-ia');
+    if(!adminAllowed()||String(window.AppState?.currentTab)!=='asistente-ia')return;
+    if(question){void ask(question);return;}
+    document.getElementById('nvAiInput')?.focus({preventScroll:true});
   }
   function openSheet(){
     if(!adminAllowed()) return;
@@ -1599,6 +1631,7 @@
     window.renderAIAssistantV9=renderAssistant;
     window.renderAIAssistantV840=renderAssistant;
     window.renderAIAssistantV829=renderAssistant;
+    window.openAIAssistantChatV131=openFull;
     window.openAIAssistantSheetV9=openSheet;
     window.openAIAssistantSheetV840=openSheet;
     window.refreshAIFabV9=ensureFab;

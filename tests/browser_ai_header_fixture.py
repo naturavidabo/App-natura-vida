@@ -71,26 +71,35 @@ with sync_playwright() as playwright:
     assert button.evaluate("(b)=>getComputedStyle(b).position")=='fixed'
     assert page.locator('#topProfileButtonV771').evaluate("(b)=>!b.parentElement.contains(document.getElementById('nvAiHeaderButton'))")
     button.click()
-    panel=page.get_by_role('dialog',name='Asistente Natura')
-    panel.wait_for()
-    assert panel.get_by_role('textbox',name='Escribe tu consulta').evaluate("(e)=>document.activeElement===e")
+    page.get_by_role('heading',name='Asistente Natura',exact=True).wait_for()
+    input_box=page.get_by_role('textbox',name='Consulta para el asistente')
+    assert input_box.evaluate("(e)=>document.activeElement===e")
     assert not button.is_visible()
-    panel.get_by_role('button',name='Abrir asistente completo').click()
-    page.get_by_role('heading', name='Director Administrativo IA').wait_for()
-    assert page.get_by_text('Modo local · sin motor externo conectado.', exact=False).is_visible()
-    assert page.locator('#nvAiEngineBadge').inner_text()=='Modo local · Sin motor externo'
+    assert not page.locator('#nvAiDashboardV824').is_visible()
+    assert not page.get_by_role('button',name='Preparar operación').is_visible()
+    box=input_box.bounding_box()
+    assert box['y']+box['height']<=852
+    assert page.locator('#nvAiChatEngineV131').inner_text()=='Modo local · Sin motor externo'
+    tools=page.get_by_role('button',name='Herramientas del asistente')
+    tools.click()
+    assert page.get_by_role('dialog',name='Herramientas del asistente').is_visible()
+    assert page.get_by_role('button',name='Preparar operación').is_visible()
+    page.get_by_role('button',name='Cerrar herramientas').click()
     assert len(requests)==1 and page.evaluate('window.externalCalls||0')==0
     starter=page.get_by_role('group',name='Consultas locales rápidas')
+    tools.click()
     starter.get_by_role('button',name='Ventas de hoy').click()
     page.locator('#nvAiFeed').get_by_text('Análisis de ventas',exact=True).wait_for()
     feed=page.locator('#nvAiFeed').inner_text()
     assert re.search(r'Bs\s+75\b',feed) and not re.search(r'Bs\s+99\b',feed), feed
     assert 'Faltan costos detallados' in feed and 'Margen estimado' not in feed
     page.wait_for_timeout(330)
+    tools.click()
     starter.get_by_role('button',name='Stock crítico').click()
     page.locator('#nvAiFeed').get_by_text('Estado de inventario',exact=True).wait_for()
     assert 'Aceite de 100 ml: 2' in page.locator('#nvAiFeed').inner_text() and 'Producto archivado' not in page.locator('#nvAiFeed').inner_text()
     page.wait_for_timeout(330)
+    tools.click()
     starter.get_by_role('button',name='Pedidos').click()
     page.locator('#nvAiFeed').get_by_text('Pedidos de representantes',exact=True).wait_for()
     assert 'No incluye mayoristas, tienda ni WhatsApp.' in page.locator('#nvAiFeed').inner_text()
@@ -109,21 +118,21 @@ with sync_playwright() as playwright:
         }}});
     }""")
     page.evaluate('window.__nvAiV840.checkEngine(true)')
-    assert page.locator('#nvAiEngineBadge').inner_text()=='Modo local · Sin motor externo'
+    assert page.locator('#nvAiChatEngineV131').inner_text()=='Modo local · Sin motor externo'
     page.evaluate('window.healthStatus="unavailable";window.__nvAiV840.checkEngine(true)')
-    assert page.locator('#nvAiEngineBadge').inner_text()=='Motor no disponible'
+    assert page.locator('#nvAiChatEngineV131').inner_text()=='Motor no disponible'
     page.wait_for_timeout(330)
     page.locator('#nvAiInput').fill('¿Cuántas ventas tengo esta semana?')
     page.locator('#nvAiSend').click()
     page.locator('#nvAiFeed').get_by_text('Respaldo local',exact=True).wait_for()
-    assert page.locator('#nvAiEngineBadge').inner_text()=='Motor no disponible'
+    assert page.locator('#nvAiChatEngineV131').inner_text()=='Motor no disponible'
     page.evaluate('window.healthStatus="healthy";window.__nvAiV840.checkEngine(true)')
-    assert page.locator('#nvAiEngineBadge').inner_text()=='Motor por verificar'
+    assert page.locator('#nvAiChatEngineV131').inner_text()=='Motor por verificar'
     page.wait_for_timeout(330)
     page.locator('#nvAiInput').fill('¿Cuántas ventas tengo este mes?')
     page.locator('#nvAiSend').click()
     page.get_by_text('Respuesta simulada de prueba',exact=True).wait_for()
-    assert page.locator('#nvAiEngineBadge').inner_text()=='Motor conectado'
+    assert page.locator('#nvAiChatEngineV131').inner_text()=='Motor conectado'
     assert all(fields==['action'] for fields in page.evaluate('testEngineCalls'))
     page.evaluate('window.NATURA_ONLINE_CONFIG={externalAIEnabled:false}')
     assert button.count()==0

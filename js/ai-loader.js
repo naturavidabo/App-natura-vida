@@ -28,6 +28,7 @@
     try{
       await loadAI();
       if(!adminAllowed())return;
+      if(window.openAIAssistantChatV131){await window.openAIAssistantChatV131();return;}
       window.openAIAssistantSheetV9?.();
       const panel=document.getElementById('nvAiOverlay');
       const input=panel?.querySelector('#nvAiQuickInputV8211');

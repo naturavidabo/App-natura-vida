@@ -3403,3 +3403,26 @@ dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-
 #nv131InboxSoundStatus:empty{display:none}#nv131PreviousDeliveries{margin-bottom:9px}
 
 .nv131InboxTone{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;margin-bottom:8px}.nv131InboxTone label{font-size:.8rem;color:var(--nv10-ink);font-weight:650}.nv131InboxTone select{width:100%;min-width:0}
+
+/* Chat first: the reports and modes are available only in the Tools dialog. */
+.nvAiPageV825.nvAiChatFirstV131{height:var(--nv131-chat-height,calc(100dvh - 164px));display:flex;flex-direction:column;min-height:240px;padding:0 0 4px!important;overflow:hidden}
+#mainArea:has(>.nvAiChatFirstV131){padding-bottom:0}
+.nvAiChatFirstV131 .nvAiChatHeadV131{display:grid;grid-template-columns:40px minmax(0,1fr) 42px 42px;align-items:center;gap:5px;;padding:3px 0 8px;flex:0 0 auto}
+.nvAiChatFirstV131 .nvAiChatHeadV131 button{width:100%;min-height:42px;padding:0;border:1px solid #deebe1;border-radius:12px;background:#f4faf5;color:#175238;font-size:1.15rem}
+.nvAiChatTitleV131{min-width:0;padding-inline:3px}.nvAiChatTitleV131 h1{font-size:1rem;line-height:1.2;margin:0;color:#153e2c}.nvAiChatTitleV131 small{display:block;color:#537261;font-size:.70rem;margin-top:2px;overflow-wrap:anywhere}
+.nvAiChatFirstV131 .nvAiWorkspaceV825{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;width:100%}
+.nvAiChatFirstV131 .nvAiChatColumnV825{flex:1;min-height:0;display:flex;flex-direction:column;width:100%;position:relative}
+.nvAiChatFirstV131 .nvAiThreadPanelV825{display:none}
+.nvAiChatFirstV131 .nvAiThreadPanelV825.open{display:flex;position:absolute;inset:4px auto auto 0;z-index:970;width:min(300px,96%);max-height:85%;overflow:auto;box-shadow:0 10px 28px #12382633}
+.nvAiChatFirstV131 .nvAiFeed{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:6px 2px 12px}
+.nvAiChatFirstV131 .nvAiComposer{flex:none;margin:4px 0 0;padding:6px 7px!important;min-width:0;background:#fcfffd;border:1px solid #ddeae0}
+.nvAiChatFirstV131 .nvAiComposer textarea{background:#fff;font-size:16px}
+.nvAiChatWelcomeV131{min-height:70%;display:grid;align-content:center;justify-items:center;text-align:center;padding:12px;color:#1a4d35}
+.nvAiChatWelcomeV131 strong{font-size:clamp(1.2rem,6vw,1.55rem)}.nvAiChatWelcomeV131 p{margin:6px 0 0;color:#537261;font-size:.85rem}
+.nvAiChatFirstV131 .nvAiJumpLatestV824{position:absolute;bottom:64px;right:8px;z-index:7}
+.nvAiToolsDialogV131{width:min(calc(100vw - 22px),500px);max-height:82dvh;border:1px solid #cce0d2;border-radius:18px;padding:12px;background:#fbfffc;color:#184c35}
+.nvAiToolsDialogV131::backdrop{background:#102c2068}
+.nvAiToolsHeadV131{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}.nvAiToolsHeadV131 h2{font-size:1.1rem;margin:0}
+.nvAiToolsHeadV131 button{min-height:42px;min-width:42px;background:#edf7ef;color:#145638;border:0;border-radius:11px}
+.nvAiToolsDialogV131 .nvAiHeadActionsV824{margin:0 0 8px;justify-content:flex-start}
+body:has(.nvAiChatFirstV131.has-keyboard) nav.bottom{visibility:hidden}
