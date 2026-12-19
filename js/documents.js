@@ -73,7 +73,15 @@
     return cp.businessName || documentData.sellerBusinessName || fallback || AppState.settings.businessName || 'NATURA VIDA';
   }
 
+  function saleNoteShortagesV131(documentData) {
+    const items = documentData.items || [];
+    return Object.entries((documentData.backorders && typeof documentData.backorders === 'object') ? documentData.backorders : {})
+      .filter(([, qty]) => Number(qty) > 0)
+      .map(([pid, qty]) => ({ name: String((items.find(i => String(i.productId) === String(pid)) || {}).productName || 'Producto'), qty: Number(qty) }));
+  }
+
   async function buildV7ReceiptCanvas(documentData, kind = 'sale') {
+    const isSaleNote = kind === 'sale-note';
     const items = documentData.items || [];
     const isPendingOrder = kind === 'order' && documentData.paymentStatus !== 'paid' && documentData.status !== 'paid';
     const saleBalance = window.saleBalanceV725 ? saleBalanceV725(documentData) : Number(documentData.pendingBalance || 0);
@@ -95,9 +103,7 @@
     const itemHeight = 42;
     const qrBlock = 105;
     const messageBlock = 72;
-    const backorderList = Object.entries((documentData.backorders && typeof documentData.backorders === 'object') ? documentData.backorders : {})
-      .filter(([, qty]) => Number(qty) > 0)
-      .map(([pid, qty]) => ({ name: String((items.find(i => String(i.productId) === String(pid)) || {}).productName || 'Producto'), qty: Number(qty) }));
+    const backorderList = isSaleNote ? saleNoteShortagesV131(documentData) : [];
     const extraBlock = (documentData.edited ? 36 : 0) + (backorderList.length ? 40 + backorderList.length * 24 : 0);
     const height = 420 + items.length * itemHeight + qrBlock + messageBlock + extraBlock;
     const canvas = document.createElement('canvas');
@@ -134,7 +140,7 @@
     ctx.fillText(ownerName, logo ? 150 : 58, 82);
     ctx.font = '500 15px Inter, Arial';
     ctx.fillStyle = 'rgba(255,255,255,.85)';
-    ctx.fillText(isPendingOrder ? 'Orden pendiente de pago' : (isPartialSale ? 'Recibo con saldo pendiente' : (kind === 'order' ? 'Comprobante de compra' : (receiptMethod === 'credit' ? 'Comprobante de venta a crédito' : receiptMethod === 'qr' ? 'Recibo de pago QR / transferencia' : 'Recibo de venta al contado'))), logo ? 150 : 58, 108);
+    ctx.fillText(isSaleNote ? 'Nota de venta · No es recibo' : isPendingOrder ? 'Orden pendiente de pago' : (isPartialSale ? 'Recibo con saldo pendiente' : (kind === 'order' ? 'Comprobante de compra' : (receiptMethod === 'credit' ? 'Comprobante de venta a crédito' : receiptMethod === 'qr' ? 'Recibo de pago QR / transferencia' : 'Recibo de venta al contado'))), logo ? 150 : 58, 108);
     ctx.font = '700 16px JetBrains Mono, monospace';
     ctx.fillText(documentData.receiptNumber || documentData.orderNumber || documentData.documentNumber || 'DOCUMENTO', logo ? 150 : 58, 136);
 
@@ -155,7 +161,7 @@
     ctx.fillText(new Date(documentData.paidAt || documentData.date || documentData.createdAt || Date.now()).toLocaleString('es-BO'), width - 58, y + 12);
     ctx.fillStyle = '#0a7a45';
     ctx.font = '800 18px Inter, Arial';
-    ctx.fillText(isPendingOrder ? 'PENDIENTE DE PAGO' : (isPartialSale ? 'PAGO PARCIAL' : (receiptMethod === 'credit' ? 'VENTA A CRÉDITO' : receiptMethod === 'qr' ? 'PAGO DIGITAL' : 'PAGO AL CONTADO')), width - 58, y + 43);
+    ctx.fillText(isSaleNote ? (backorderList.length ? 'ENTREGA PENDIENTE' : 'NOTA DE VENTA') : isPendingOrder ? 'PENDIENTE DE PAGO' : (isPartialSale ? 'PAGO PARCIAL' : (receiptMethod === 'credit' ? 'VENTA A CRÉDITO' : receiptMethod === 'qr' ? 'PAGO DIGITAL' : 'PAGO AL CONTADO')), width - 58, y + 43);
     ctx.textAlign = 'left';
 
     y += 95;
@@ -208,7 +214,7 @@
     y += 42;
     ctx.fillStyle = '#60766b';
     ctx.font = '700 17px Inter, Arial';
-    ctx.fillText(isPendingOrder ? 'TOTAL A DEPOSITAR' : (isPartialSale ? 'TOTAL VENTA' : 'TOTAL PAGADO'), 58, y);
+    ctx.fillText(isSaleNote ? 'TOTAL VENTA' : isPendingOrder ? 'TOTAL A DEPOSITAR' : (isPartialSale ? 'TOTAL VENTA' : 'TOTAL PAGADO'), 58, y);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#075b35';
     ctx.font = '800 32px Inter, Arial';
@@ -231,7 +237,7 @@
     ctx.textAlign = 'right';
     ctx.fillStyle = '#315c47';
     ctx.font = '700 14px Inter, Arial';
-    ctx.fillText(`Forma de pago: ${receiptMethodLabel}`, width - 58, y + 8);
+    if (!isSaleNote) ctx.fillText(`Forma de pago: ${receiptMethodLabel}`, width - 58, y + 8);
     ctx.textAlign = 'left';
     y += 50;
 
@@ -288,22 +294,27 @@
 
   async function openV7ReceiptPreview(data, kind = 'sale') {
     const canvas = await buildV7ReceiptCanvas(data, kind);
-    const fileName = String(data.receiptNumber || data.orderNumber || data.documentNumber || `NV-${Date.now()}`).replace(/[^a-z0-9_-]/gi, '_');
+    const isSaleNote = kind === 'sale-note';
+    const pending = kind === 'order' && data.paymentStatus !== 'paid' && data.status !== 'paid';
+    const title = isSaleNote ? 'Nota de venta' : pending ? 'Orden de pago' : 'Recibo virtual';
+    const number = String(data.receiptNumber || data.orderNumber || data.documentNumber || `NV-${Date.now()}`).replace(/[^a-z0-9_-]/gi, '_');
+    const fileName = isSaleNote ? `Nota-de-venta-${number}` : number;
+    const alternate = isSaleNote ? 'sale' : kind === 'sale' && saleNoteShortagesV131(data).length ? 'sale-note' : '';
     openSheet(`
-      <h2>${kind === 'order' && data.paymentStatus !== 'paid' && data.status !== 'paid' ? 'Orden de pago' : 'Recibo virtual'} <span class="x" id="closeSheet">✕</span></h2>
-      <div class="v7ReceiptPreview"><img id="v7ReceiptImage" alt="Recibo virtual"></div>
+      <h2>${title} <span class="x" id="closeSheet">✕</span></h2>
+      <div class="v7ReceiptPreview"><img id="v7ReceiptImage" alt="${title}"></div>
       <div class="v7DocActions">
         <button class="btn outline block" id="v7DownloadReceipt">Descargar PDF</button>
         <button class="btn block" id="v7ShareReceipt">Compartir</button>
       </div>
+      ${alternate ? `<button class="btn outline block" id="v7SwitchDocument">${isSaleNote ? 'Ver recibo' : 'Ver nota de venta'}</button>` : ''}
     `, (overlay, close) => {
       $('#v7ReceiptImage', overlay).src = canvas.toDataURL('image/jpeg', 0.9);
       $('#closeSheet', overlay).addEventListener('click', close);
       $('#v7DownloadReceipt', overlay).addEventListener('click', () => downloadCanvasV7(canvas, fileName, 'pdf'));
-      $('#v7ShareReceipt', overlay).addEventListener('click', () => {
-        const pending = kind === 'order' && data.paymentStatus !== 'paid' && data.status !== 'paid';
-        return shareCanvasV7(canvas, fileName, pending ? 'Orden de pago Natura Vida' : 'Recibo Natura Vida', `${fileName} · Total ${fmtMoney(data.total || 0)}`);
-      });
+      $('#v7ShareReceipt', overlay).addEventListener('click', () =>
+        shareCanvasV7(canvas, fileName, isSaleNote ? 'Nota de venta Natura Vida' : pending ? 'Orden de pago Natura Vida' : 'Recibo Natura Vida', `${fileName} · Total ${fmtMoney(data.total || 0)}`));
+      $('#v7SwitchDocument', overlay)?.addEventListener('click', () => { close(); void openV7ReceiptPreview(data, alternate); });
     });
   }
 

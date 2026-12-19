@@ -46,7 +46,7 @@ for (const t of ['shortNoteV11','shortageSummaryV11','backorderChipV11','openBac
   assert(sales.includes(t)||fs.readFileSync(path.join(__dirname,'..','css/natura.css'),'utf8').includes(t), `Falta vender sin stock / editar: ${t}`);
 assert(!/Stock insuficiente para \$\{item\.product\.name\}/.test(sales),'La confirmación no debe rechazar por falta de stock');
 assert(/rpc\('edit_sale_atomic'/.test(sync),'Editar venta debe usar la función atómica de la base');
-assert(/VENTA EDITADA/.test(docs) && /POR ENTREGAR/.test(docs),'El recibo debe marcar la venta editada y lo que queda por entregar');
+assert(/VENTA EDITADA/.test(docs) && /isSaleNote \? saleNoteShortagesV131/.test(docs),'Los faltantes se muestran solo en la nota de venta');
 assert(fs.existsSync(path.join(__dirname,'..','supabase/migrations/20261215_v1103_vender_sin_stock_y_editar_venta.sql')),'Falta la migración de vender sin stock y editar');
 console.log('Vender sin stock y editar la misma venta: OK');
 
@@ -54,3 +54,4 @@ const aiSrc=fs.readFileSync(path.join(__dirname,'..','js/ai-assistant.js'),'utf8
 assert(/metrics:\{\n\s+auditSignals:/.test(aiSrc),'Las señales de auditoría deben ir dentro de metrics (el servidor descarta claves desconocidas)');
 assert(!/Math\.min\(Number\(product\.stock \|\| 0\), Math\.floor/.test(sales),'Las ventas preparadas por el asistente no se recortan por stock');
 console.log('Asistente integrado con ventas: OK');
+
