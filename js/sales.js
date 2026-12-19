@@ -24,7 +24,7 @@ function paymentQrSourceV826() {
 }
 
 function paymentChoiceSummaryV826(choice, total) {
-  if (!choice) return '<div class="nv826PaymentSummary empty"><span>Forma de pago</span><strong>Se elegirá al confirmar</strong><small>Efectivo, QR / transferencia o crédito.</small></div>';
+  if (!choice) return '';
   const paid = Number(choice.amountPaid || 0);
   const pending = Math.max(0, Number(total || 0) - paid);
   return `<div class="nv826PaymentSummary ${escapeHtml(choice.method || '')}"><span>${escapeHtml(paymentMethodLabelV826(choice.method))}</span><strong>${escapeHtml(paymentStatusLabelV826(choice.paymentStatus))}</strong><small>Pagado ${fmtMoney(paid)}${pending > .009 ? ` · Saldo ${fmtMoney(pending)}` : ''}</small><button type="button" class="nv826ChangePayment">Cambiar</button></div>`;
@@ -75,151 +75,88 @@ function paymentIconV8211(type){
 }
 
 function openPaymentMethodSelectorV826(options = {}) {
-  const total = roundBs(Math.max(0, Number(options.total || 0)));
-  const clientName = String(options.clientName || 'Cliente');
+  const total = roundBs(Number(options.total));
+  if (!Number.isFinite(total) || total <= 0) return Promise.resolve(null);
+  const clientName = String(options.clientName || 'Cliente ocasional');
   const qrUrl = String(options.qrUrl || paymentQrSourceV826()).trim();
-  const initial = options.initial || null;
-  const reference = String(initial?.reference || `NV-PAY-${Date.now().toString(36).toUpperCase()}`);
-  const gateway = window.NVBankPaymentAdapterV826 || null;
-  const qrAvailable = Boolean(qrUrl || typeof gateway?.createIntent === 'function');
-  let gatewayIntent = null;
-  let gatewayUnsubscribe = null;
-  let qrVerified = initial?.verificationStatus === 'verified';
-  let qrVerificationMode = initial?.verificationMode || '';
-  let selected = String(initial?.method || 'cash');
-  if (selected === 'qr' && !qrAvailable) selected = 'cash';
-
+  const initial = options.initial || {};
+  const alreadyPartial = initial.amountPaid != null && Number(initial.amountPaid) >= 0 && Number(initial.amountPaid) < total;
+  let partial = alreadyPartial;
   return new Promise(resolve => {
-    const modal = openSheet(`
-      <div class="nv8211PaymentHead"><div><span>COBRO DE LA VENTA</span><h2>Forma de pago</h2><p>Selecciona cómo se recibió el dinero.</p></div><button class="x" id="closeSheet" type="button" aria-label="Cerrar">✕</button></div>
+    openSheet(`
+      <div class="nv8211PaymentHead"><div><h2>Pagar</h2></div><button class="x" id="closeSheet" type="button" aria-label="Cerrar">✕</button></div>
       <div class="nv826PaymentIntro"><span><small>Cliente</small><strong>${escapeHtml(clientName)}</strong></span><span><small>Total</small><b>${fmtMoney(total)}</b></span></div>
-      <div class="nv826PaymentChoices nv8211PaymentChoices" role="radiogroup" aria-label="Forma de pago">
-        <button type="button" data-pay-method="cash"><span class="nv8211PayIcon cash">${paymentIconV8211('cash')}</span><b>Efectivo</b></button>
-        <button type="button" data-pay-method="qr" ${qrAvailable ? '' : 'disabled'}><span class="nv8211PayIcon qr">${paymentIconV8211('qr')}</span><b>${qrAvailable ? 'QR' : 'QR no disponible'}</b></button>
-        <button type="button" data-pay-method="credit"><span class="nv8211PayIcon credit">${paymentIconV8211('credit')}</span><b>Crédito</b></button>
+      <div class="loginLinks">
+        <button class="secondaryActionBtn" type="button" id="nvPayShowPartial" aria-controls="nv826CashPanel" aria-expanded="${alreadyPartial}">Saldo por cobrar</button>
+        ${qrUrl ? '<button class="secondaryActionBtn" type="button" id="nvPayShowQr" aria-controls="nvPayQr" aria-expanded="false">Mostrar QR</button>' : ''}
       </div>
-      <section id="nv826CashPanel" class="nv826PaymentPanel">
-        <div class="field"><label>Monto recibido en efectivo</label><input id="nv826CashAmount" type="number" inputmode="decimal" min="0" max="${total}" step="0.01" value="${initial?.method === 'cash' ? Number(initial.amountPaid || total) : total}"></div>
-        <div class="nv11QuickAmt"><button type="button" data-q="all">Todo</button><button type="button" data-q="half">Mitad</button><button type="button" data-q="none">Nada · al fío</button></div>
-        <div class="nv11PendingLine" id="nv11PendingCash"></div>
-        <small>Si recibes menos, la diferencia queda como saldo pendiente del cliente.</small>
+      <section id="nv826CashPanel" class="nv826PaymentPanel ${alreadyPartial ? '' : 'hidden'}">
+        <div class="field"><label for="nv826CashAmount">Monto recibido</label><input id="nv826CashAmount" type="number" inputmode="decimal" min="0.01" max="${total}" step="0.01" value="${alreadyPartial && Number(initial.amountPaid)>0 ? Number(initial.amountPaid) : ''}" placeholder="Bs 0,00"></div>
+        <div class="nv11PendingLine" id="nv11PendingCash" aria-live="polite"></div>
       </section>
-      <section id="nv826QrPanel" class="nv826PaymentPanel hidden">
-        <div class="nv826QrStage ${qrUrl ? '' : 'missing'}">
-          ${qrUrl ? `<img src="${escapeHtml(qrUrl)}" alt="QR de pago" loading="eager" decoding="async">` : '<div class="nv826QrMissing">Sin QR cargado</div>'}
-          <div><strong id="nv826QrStatus">${qrVerified ? 'Pago confirmado' : (gateway ? 'Esperando pago' : '')}</strong><small id="nv826QrDetail"></small></div>
-        </div>
-        ${qrUrl ? `<label class="form-check nv826ManualConfirm"><input class="form-check-input" type="checkbox" id="nv826QrManual" ${qrVerified ? 'checked' : ''}><span class="form-check-label">Verifiqué el abono</span></label>` : ''}
-        <button type="button" class="btn outline block nv11QrLater" id="nv11QrLater">Dejar por cobrar</button>
-      </section>
-      <section id="nv826CreditPanel" class="nv826PaymentPanel hidden">
-        <div class="field"><label>Pago inicial opcional</label><input id="nv826CreditInitial" type="number" inputmode="decimal" min="0" max="${total}" step="0.01" value="${initial?.method === 'credit' ? Number(initial.amountPaid || 0) : 0}"></div>
-        <div class="field"><label>Motivo / acuerdo</label><input id="nv826CreditReason" value="${escapeHtml(initial?.pendingReason || '')}" placeholder="Ej.: venta a crédito, cuota inicial"></div>
-      </section>
-      <div id="nv826PaymentValidation" class="nv826PaymentValidation"></div>
-      <div class="actions two"><button class="btn outline" type="button" id="nv826CancelPayment">Cancelar</button><button class="btn" type="button" id="nv826ApplyPayment">Continuar</button></div>
+      ${qrUrl ? `<section id="nvPayQr" class="nv826PaymentPanel hidden"><div class="nv826QrStage"><img src="${escapeHtml(qrUrl)}" alt="QR para cobrar la venta" loading="lazy" decoding="async"></div>
+        <button class="btn outline block" id="nvPayRecordQr" type="button">Registrar pago completo por QR</button></section>` : ''}
+      <div id="nv826PaymentValidation" class="nv826PaymentValidation" role="status"></div>
+      <div class="actions two"><button class="btn outline" id="nv826CancelPayment" type="button">Cancelar</button><button class="btn" id="nv826ApplyPayment" type="button">Pagar ${fmtMoney(total)}</button></div>
     `, (overlay, close) => {
-      const buttons = [...overlay.querySelectorAll('[data-pay-method]')];
-      const panels = {
-        cash: overlay.querySelector('#nv826CashPanel'),
-        qr: overlay.querySelector('#nv826QrPanel'),
-        credit: overlay.querySelector('#nv826CreditPanel')
-      };
-      const validation = overlay.querySelector('#nv826PaymentValidation');
-      const status = overlay.querySelector('#nv826QrStatus');
-      const detail = overlay.querySelector('#nv826QrDetail');
-      let bankEventHandler = null;
+      const el = id => overlay.querySelector('#'+id);
+      const validation = el('nv826PaymentValidation'), amount = el('nv826CashAmount'), summary = el('nv11PendingCash'), pay = el('nv826ApplyPayment');
+      const partialButton = el('nvPayShowPartial'), partialPanel = el('nv826CashPanel');
+      const qrButton = el('nvPayShowQr'), qrPanel = el('nvPayQr'), qrPay = el('nvPayRecordQr');
       let settled = false;
-      const cleanupGateway = () => { try { gatewayUnsubscribe?.(); } catch (_) {} gatewayUnsubscribe = null; };
-      const cleanup = () => { cleanupGateway(); if (bankEventHandler) window.removeEventListener('nv:payment-confirmed', bankEventHandler); };
-      const finish = value => { if (settled) return; settled = true; cleanup(); close(); resolve(value); };
-      const closeAll = () => finish(null);
-      overlay.querySelector('#closeSheet').onclick = closeAll;
-      overlay.querySelector('#nv826CancelPayment').onclick = closeAll;
-      overlay.addEventListener('click', event => { if (event.target === overlay) closeAll(); }, true);
+      let qrVisible = false;
+      const finish = result => { if (settled) return; settled = true; close(); resolve(result); };
+      el('closeSheet').onclick = el('nv826CancelPayment').onclick = () => finish(null);
+      overlay.addEventListener('click', event => { if (event.target === overlay) finish(null); }, true);
 
-      const choose = method => {
-        if (method === 'qr' && !qrAvailable) return;
-        selected = method;
-        buttons.forEach(button => button.classList.toggle('active', button.dataset.payMethod === method));
-        Object.entries(panels).forEach(([name, panel]) => panel.classList.toggle('hidden', name !== method));
+      const readAmount = () => {
+        if (!amount.value.trim()) return null;
+        const number = Number(amount.value);
+        return Number.isFinite(number) ? roundBs(number) : null;
+      };
+      const update = () => {
+        const paid = readAmount(), valid = paid !== null && paid > 0 && paid <= total;
+        const due = valid ? roundBs(total - paid) : total;
+        summary.textContent = !valid ? '' : due > 0 ? 'Saldo por cobrar: '+fmtMoney(due) : 'Pago completo';
+        summary.classList.toggle('debt', valid && due > 0);
+        pay.textContent = partial && due > 0 ? 'Registrar abono' : 'Pagar '+fmtMoney(total);
+        pay.disabled = partial && !valid;
+        if (qrPay) qrPay.classList.toggle('hidden',partial);
+      };
+      partialButton.onclick = () => {
+        partial = !partial;
+        partialPanel.classList.toggle('hidden',!partial);
+        partialButton.setAttribute('aria-expanded',String(partial));
         validation.textContent = '';
+        update();
+        if (partial) amount.focus();
       };
-      buttons.forEach(button => button.onclick = () => choose(button.dataset.payMethod));
-      choose(selected);
-      const cashInputV11 = overlay.querySelector('#nv826CashAmount'), pendLineV11 = overlay.querySelector('#nv11PendingCash');
-      const refreshPendingV11 = () => {
-        const paid = Math.min(total, Math.max(0, Number(cashInputV11.value || 0)));
-        const pend = roundBs(total - paid);
-        pendLineV11.textContent = pend > 0.009 ? `Queda debiendo: ${fmtMoney(pend)}` : 'Pago completo';
-        pendLineV11.classList.toggle('debt', pend > 0.009);
-      };
-      cashInputV11.addEventListener('input', refreshPendingV11);
-      overlay.querySelectorAll('.nv11QuickAmt [data-q]').forEach(b => b.addEventListener('click', () => {
-        cashInputV11.value = b.dataset.q === 'all' ? total : b.dataset.q === 'half' ? roundBs(total / 2) : 0;
-        refreshPendingV11();
-      }));
-      refreshPendingV11();
-
-      const markVerified = (provider = 'manual', providerReference = reference) => {
-        qrVerified = true;
-        qrVerificationMode = provider === 'manual' ? 'manual' : 'automatic';
-        const checkbox = overlay.querySelector('#nv826QrManual');
-        if (checkbox) checkbox.checked = true;
-        if (status) status.textContent = 'Pago confirmado';
-        if (detail) detail.textContent = '';
-        gatewayIntent = Object.assign({}, gatewayIntent || {}, { provider, reference: providerReference, status: 'verified' });
-      };
-      overlay.querySelector('#nv826QrManual')?.addEventListener('change', event => {
-        if (event.target.checked) markVerified('manual', reference);
-        else { qrVerified = false; qrVerificationMode = ''; if (status) status.textContent = gateway ? 'Esperando confirmación…' : ''; }
-      });
-
-      if (gateway && typeof gateway.createIntent === 'function') {
-        Promise.resolve(gateway.createIntent({ amount: total, clientName, reference })).then(intent => {
-          gatewayIntent = intent || { reference };
-          if (status) status.textContent = 'Esperando confirmación del banco';
-          if (detail) detail.textContent = 'La pantalla se actualizará automáticamente cuando llegue una respuesta válida.';
-          if (typeof gateway.subscribe === 'function') {
-            gatewayUnsubscribe = gateway.subscribe(gatewayIntent, event => {
-              if (event?.status === 'verified' || event?.status === 'paid') markVerified(event.provider || gateway.name || 'API bancaria', event.reference || gatewayIntent.reference || reference);
-            });
-          }
-        }).catch(error => {
-          if (status) status.textContent = 'No se pudo iniciar la verificación automática';
-          if (detail) detail.textContent = String(error?.message || 'Utiliza la confirmación manual después de revisar la cuenta.');
-        });
+      amount.addEventListener('input', () => { validation.textContent = ''; update(); });
+      if (qrButton && qrPanel && qrPay) {
+        qrButton.onclick = () => {
+          qrVisible = !qrVisible;
+          qrPanel.classList.toggle('hidden',!qrVisible);
+          qrButton.setAttribute('aria-expanded',String(qrVisible));
+          qrButton.textContent = qrVisible ? 'Ocultar QR' : 'Mostrar QR';
+        };
+        qrPay.onclick = () => {
+          if (partial || !qrVisible) return;
+          // Registro manual elegido por el operador, no verificación bancaria.
+          finish({method:'qr',amountPaid:total,paymentStatus:'paid',verificationStatus:'not_required',verificationMode:'manual'});
+        };
       }
-      bankEventHandler = event => {
-        const data = event?.detail || {};
-        if (String(data.reference || '') === String(gatewayIntent?.reference || reference) && ['verified','paid'].includes(String(data.status || ''))) markVerified(data.provider || 'API bancaria', data.reference || reference);
-      };
-      window.addEventListener('nv:payment-confirmed', bankEventHandler);
-
-      overlay.querySelector('#nv11QrLater')?.addEventListener('click', () => {
-        finish({ method: 'credit', amountPaid: 0, paymentStatus: 'pending', pendingReason: 'Pago por QR pendiente de verificar', verificationStatus: 'not_required' });
-      });
-
-      overlay.querySelector('#nv826ApplyPayment').onclick = () => {
-        validation.textContent = '';
-        let choice;
-        if (selected === 'cash') {
-          const amountPaid = roundBs(Math.min(total, Math.max(0, Number(overlay.querySelector('#nv826CashAmount').value || 0))));
-          const pending = roundBs(Math.max(0, total - amountPaid));
-          choice = { method: 'cash', amountPaid, paymentStatus: pending > .009 ? (amountPaid > 0 ? 'partial' : 'pending') : 'paid', pendingReason: pending > .009 ? 'Saldo pendiente de pago en efectivo' : '', verificationStatus: 'not_required' };
-        } else if (selected === 'credit') {
-          const amountPaid = roundBs(Math.min(total, Math.max(0, Number(overlay.querySelector('#nv826CreditInitial').value || 0))));
-          const pending = roundBs(Math.max(0, total - amountPaid));
-          choice = { method: 'credit', amountPaid, paymentStatus: pending > .009 ? (amountPaid > 0 ? 'partial' : 'pending') : 'paid', pendingReason: overlay.querySelector('#nv826CreditReason').value.trim() || 'Venta a crédito', verificationStatus: 'not_required' };
-        } else {
-          if (!qrAvailable) { validation.textContent = 'QR no disponible. Elige otro método.'; return; }
-          if (!qrVerified) { validation.textContent = qrUrl ? 'Verifica el abono antes de continuar.' : 'Pago pendiente de confirmación.'; return; }
-          choice = { method: 'qr', amountPaid: total, paymentStatus: 'paid', pendingReason: '', verificationStatus: 'verified', verificationMode: qrVerificationMode || 'manual', provider: gatewayIntent?.provider || (qrVerificationMode === 'automatic' ? 'API bancaria' : 'manual'), reference: gatewayIntent?.reference || reference, confirmedAt: Date.now() };
+      pay.onclick = () => {
+        const paid = partial ? readAmount() : total;
+        if (paid === null || paid <= 0 || paid > total) {
+          validation.textContent = 'Ingresa cuánto recibiste, sin superar el total.';
+          return;
         }
-        finish(choice);
+        const due = roundBs(total-paid);
+        finish({method:'cash',amountPaid:paid,paymentStatus:due>0?'partial':'paid',
+          pendingReason:due>0?'Saldo pendiente':'',verificationStatus:'not_required'});
       };
+      update();
     });
-    return modal;
   });
 }
 
@@ -929,7 +866,7 @@ function openCheckoutSheet() {
     <div class="totalbox"><span class="lbl">Total a cobrar</span><span class="val">${fmtMoney(total)}</span></div>
     <div id="ckPaymentSummaryV826">${paymentChoiceSummaryV826(null,total)}</div>
     <div id="ckSaleErrorV829" class="hidden"></div>
-    <div class="actions stickyActions"><button class="btn block" id="confirmSale">Elegir forma de pago</button></div>`;
+    <div class="actions stickyActions"><button class="btn block" id="confirmSale">Pagar</button></div>`;
   openSheet(html, (overlay, close) => {
     $('#closeSheet', overlay).addEventListener('click', () => { if (!operation.submitting) close(); });
     const fillClientV723 = (c) => {
@@ -1013,7 +950,7 @@ function openCheckoutSheet() {
         _cart[pid] -= 1;
         if (_cart[pid] <= 0) { delete _cart[pid]; delete _cartPrices[pid]; }
       } else { delete _cart[pid]; delete _cartPrices[pid]; }
-      window._ckCarryV11 = { edit: editSaleV11, client: operation.client, name: $('#ck_clientname', overlay).value, phone: $('#ck_clientphone', overlay).value, notice: operation.paymentChoice ? 'Total actualizado: vuelve a elegir la forma de pago.' : '' };
+      window._ckCarryV11 = { edit: editSaleV11, client: operation.client, name: $('#ck_clientname', overlay).value, phone: $('#ck_clientphone', overlay).value, notice: operation.paymentChoice ? 'El total cambió. Revisa el cobro.' : '' };
       close();
       if (!Object.keys(_cart).length) { window._ckCarryV11 = null; renderVender(); showToast('La venta quedó vacía.'); return; }
       setTimeout(openCheckoutSheet, 80);
