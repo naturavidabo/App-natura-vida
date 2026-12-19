@@ -3363,3 +3363,6 @@ body.nv10 #cloudStatusBadge.nv807ConnectionCapsule b::after{content:none!importa
 .nv131LayerTools summary{display:list-item;min-height:44px;padding:12px 0;cursor:pointer;color:var(--nv10-forest);font-weight:700}
 .nv131LayerTools .v802LayerRow,.nv131LayerTools .v802DensityControl,.nv131LayerTools .v802DensitySource{margin-top:6px}
 @media(max-width:700px){.v802MapLayerMenu.nv131Layers{position:fixed;inset:auto 10px max(84px,calc(78px + env(safe-area-inset-bottom,0px))) 10px;z-index:1050;max-height:55dvh;overflow:auto;margin:0;padding:12px;box-shadow:0 12px 44px #064b2e38}.v801MapFullscreen .v802MapLayerMenu.nv131Layers{bottom:max(10px,env(safe-area-inset-bottom,0px))}}
+
+body.nv10 .v802MapActions:has(#placePointV801){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+body.nv10 .v802MapActions:has(#placePointV801) button{min-height:44px;min-width:0;padding-inline:5px;white-space:normal}

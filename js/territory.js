@@ -96,12 +96,12 @@
         <div class="v801MapSearch"><span class="v802SearchIcon">⌕</span><input id="mapAddressSearchV801" autocomplete="off" inputmode="search" placeholder="Buscar cliente, tienda, calle o mercado"><button id="runMapSearchV801" aria-label="Buscar">Buscar</button></div>
         <div id="mapSearchResultsV801" class="v801MapSearchResults hidden" role="listbox"></div>
       </div>
-      <div class="v801MapActions v802MapActions"><button id="myLocationV801"><span>⌖</span> Mi ubicación</button><button id="mapLayersV802" class="v802LayersButton" aria-controls="mapLayerMenuV802" aria-expanded="${territory.layersOpen?'true':'false'}"><span>◫</span> Capas</button></div>
+      <div class="v801MapActions v802MapActions"><button id="myLocationV801"><span>⌖</span> Mi ubicación</button><button type="button" id="placePointV801" class="${territory.placingPoint?'active':''}" aria-pressed="${territory.placingPoint}"><span aria-hidden="true">＋</span> Marcar punto</button><button id="mapLayersV802" class="v802LayersButton" aria-controls="mapLayerMenuV802" aria-expanded="${territory.layersOpen?'true':'false'}"><span>◫</span> Capas</button></div>
       <section class="v802MapLayerMenu nv131Layers ${territory.layersOpen?'':'hidden'}" id="mapLayerMenuV802" aria-labelledby="mapLayersTitleV131">
         <div class="nv131LayersHead"><h3 id="mapLayersTitleV131">Capas del mapa</h3><button type="button" id="closeLayersV804" aria-label="Cerrar capas">✕</button></div>
         <div class="nv131LayerSwitches">${[['client','Clientes'],['prospect','Prospectos'],['visit','Visitas']].map(([key,label])=>`<label><span>${label}</span><input type="checkbox" role="switch" data-map-layer="${key}" ${territory.mapLayers[key]?'checked':''}></label>`).join('')}</div>
         <details class="nv131LayerTools"><summary>Herramientas del mapa</summary>
-        <button type="button" id="placePointV801" class="${territory.placingPoint?'active':''}">＋ Marcar punto</button>
+        
         <div class="v802LayerRow"><span><b>Vista cartográfica</b><small>Calles y referencias del mapa</small></span><button id="retryTilesV801">↻ Recargar</button></div>
         <label class="v802DensityControl"><span><b>Densidad territorial</b><small id="densitySummaryV802">${territory.densityVisible?'Capa activa':'Capa desactivada'}</small></span><input type="checkbox" id="densityToggleV801" ${territory.densityVisible?'checked':''}></label>
         <label class="v802DensitySource"><span>Analizar</span><select id="densitySourceV802"><option value="all" ${territory.densitySource==='all'?'selected':''}>Toda la actividad</option><option value="clients" ${territory.densitySource==='clients'?'selected':''}>Clientes</option><option value="prospects" ${territory.densitySource==='prospects'?'selected':''}>Prospectos</option><option value="visits" ${territory.densitySource==='visits'?'selected':''}>Visitas</option></select></label>
@@ -190,7 +190,7 @@
       territory.markerLayer=L.layerGroup().addTo(territory.map);territory.densityLayer=L.layerGroup().addTo(territory.map);territory.locationLayer=L.layerGroup().addTo(territory.map);territory.temporaryLayer=L.layerGroup().addTo(territory.map);
       const saved=readSavedMapViewV801();if(saved&&Number.isFinite(saved.lat)&&Number.isFinite(saved.lng))territory.map.setView([saved.lat,saved.lng],saved.zoom||BOLIVIA_ZOOM);else territory.map.setView(BOLIVIA_CENTER,BOLIVIA_ZOOM);
       territory.map.on('moveend zoomend',saveMapViewV801);
-      territory.map.on('click',e=>{if(!territory.placingPoint)return;territory.placingPoint=false;$('#placePointV801')?.classList.remove('active');showTemporaryPointV801(e.latlng.lat,e.latlng.lng,true);});
+      territory.map.on('click',e=>{if(!territory.placingPoint)return;territory.placingPoint=false;$('#placePointV801')?.classList.remove('active');$('#placePointV801')?.setAttribute('aria-pressed','false');showTemporaryPointV801(e.latlng.lat,e.latlng.lng,true);});
       addMapProviderV801('osm');
     }
     bindMapControlsV801();updateTerritoryMarkersV801({fit:options.fit||!readSavedMapViewV801()});setTimeout(()=>territory.map?.invalidateSize({pan:false}),120);
@@ -254,7 +254,7 @@
   function bindMapControlsV801(){
     $('#fullscreenMapV801')?.addEventListener('click',toggleMapFullscreenV801);
     $('#myLocationV801')?.addEventListener('click',centerMyLocationV801);
-    $('#placePointV801')?.addEventListener('click',e=>{territory.placingPoint=!territory.placingPoint;e.currentTarget.classList.toggle('active',territory.placingPoint);closeMapLayersV804();showToast(territory.placingPoint?'Toca el lugar exacto en el mapa.':'Marcación cancelada.');});
+    $('#placePointV801')?.addEventListener('click',e=>{territory.placingPoint=!territory.placingPoint;e.currentTarget.classList.toggle('active',territory.placingPoint);e.currentTarget.setAttribute('aria-pressed',String(territory.placingPoint));showToast(territory.placingPoint?'Toca el lugar exacto en el mapa.':'Marcación cancelada.');});
     $('#mapLayersV802')?.addEventListener('click',e=>{territory.layersOpen=!territory.layersOpen;$('#mapLayerMenuV802')?.classList.toggle('hidden',!territory.layersOpen);e.currentTarget.setAttribute('aria-expanded',territory.layersOpen?'true':'false');if(territory.layersOpen)$('#closeLayersV804')?.focus();});
     $('#closeLayersV804')?.addEventListener('click',()=>{closeMapLayersV804();$('#mapLayersV802')?.focus();});
     $all('[data-map-layer]').forEach(input=>input.addEventListener('change',()=>{territory.mapLayers[input.dataset.mapLayer]=input.checked;updateTerritoryMarkersV801();}));
