@@ -275,6 +275,7 @@ async function afterLoginSuccess(result) {
   // Sólo usamos loadAllState como respaldo si el sincronizador no estuvo disponible.
   if (!window.syncAfterLogin) await loadAllState();
   render();
+  window.NVInboxPush?.openIfReady();
 }
 
 
@@ -720,6 +721,7 @@ async function initApp() {
       else if (!window.syncAfterLogin) await loadAllState();
       if (window.refreshInboxBadge) refreshInboxBadge({ silent: true }).catch(() => {});
       render();
+      window.NVInboxPush?.openIfReady();
       if (restored.status === 'recovering') setCloudConnectionState('connecting', 'Sesión conservada · perfil en reconexión');
     }
   } else if (restored?.status === 'recovering') {

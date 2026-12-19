@@ -28,9 +28,9 @@ window.addEventListener?.('pointerdown',event=>{
 },{passive:true});
 
 const inboxTonesV131={
-  soft:{label:'Discreto',notes:[580,700],interval:.13,duration:.11,volume:.045},
-  clear:{label:'Claro',notes:[620,840],interval:.15,duration:.13,volume:.08},
-  strong:{label:'Más audible',notes:[660,900,1100],interval:.16,duration:.14,volume:.14}
+  soft:{label:'Discreto',notes:[580,700],interval:.13,duration:.11,volume:.12},
+  clear:{label:'Claro',notes:[620,840],interval:.15,duration:.13,volume:.22},
+  strong:{label:'Más audible',notes:[660,900,1100],interval:.16,duration:.14,volume:.38}
 };
 function inboxToneV131(){
   try{const value=window.localStorage?.getItem('nv_inbox_tone:'+inboxUserV131());if(Object.hasOwn(inboxTonesV131,value))return value;}catch(_){}
@@ -298,6 +298,11 @@ async function openInboxPanel() {
       <button class="btn outline" type="button" id="nv131InboxToneTry">Probar</button>
     </div>
     <p id="nv131InboxSoundStatus" class="muted" role="status"></p>
+    <section class="nv131InboxPush">
+      <button type="button" class="btn outline block" id="nvInboxPushToggle" aria-pressed="false">Activar avisos del teléfono</button>
+      <button type="button" class="btn ghost block hidden" id="nvInboxPushTest">Probar aviso del teléfono</button>
+      <p class="muted" id="nvInboxPushStatus" role="status">Recibe avisos aunque la app no esté abierta. Solo se activa en este dispositivo.</p>
+    </section>
     ${previousDeliveries?`<button type="button" class="btn outline block" id="nv131PreviousDeliveries">Entregas anteriores · ${previousDeliveries} ${previousDeliveries===1?'unidad':'unidades'}</button>`:''}
     <div id="nv131InboxNoUnread" class="empty compact hidden"><h3>No tienes avisos sin leer</h3></div>
     ${!isAdmin() ? '<button class="btn block inboxComposeBtn" id="composeAdminMessage">Escribir al administrador</button>' : ''}
@@ -332,6 +337,7 @@ async function openInboxPanel() {
       }catch(e){status.textContent=e?.message||'No se pudo activar el sonido.';}
       finally{sound.disabled=false;}
     };
+    window.NVInboxPush?.mount(overlay);
     const composeBtn = $('#composeAdminMessage', overlay);
     if (composeBtn) composeBtn.addEventListener('click', () => { close(); setTimeout(() => openMessageComposer(), 80); });
     overlay.addEventListener('click',async event=>{

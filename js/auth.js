@@ -170,6 +170,7 @@ async function clearTransientSessionData() {
 }
 
 async function logoutSession() {
+  await window.NVInboxPush?.disableForLogout().catch(()=>{});
   if (window.markExplicitLogoutV833) markExplicitLogoutV833(true);
   if (window.stopRealtimeSubscriptions) stopRealtimeSubscriptions();
   if (window.stopV7Realtime) stopV7Realtime();

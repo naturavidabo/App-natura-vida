@@ -1,7 +1,6 @@
-/* Natura Vida V8.4.0 — Director Administrativo Inteligente consolidado.
-   Acceso exclusivo para administrador central. Ninguna acción se ejecuta automáticamente. Los cálculos críticos continúan
-   siendo locales; Gemini interpreta un resumen empresarial limitado a través
-   de una Supabase Edge Function y nunca recibe claves desde el navegador. */
+/* Natura Vida — Asistente Administrativo.
+   Acceso exclusivo para administrador central. Ninguna acción se ejecuta automáticamente.
+   Cálculos locales; el motor externo permanece en pausa en esta candidata. */
 (function(){
   'use strict';
 
@@ -23,7 +22,9 @@
   let activeSpeechV826=null;
   let activeSpeechButtonV826=null;
   let directorModeV830='auto';
-  let engineState={mode:'checking',configured:false,migrationReady:false,model:'gemini-3.1-flash-lite',checkedAt:0,usage:null,message:'Comprobando motor IA'};
+  const externalEngineAllowed=()=>window.NATURA_ONLINE_CONFIG?.externalAIEnabled===true;
+  let engineState={mode:externalEngineAllowed()?'checking':'local',configured:false,migrationReady:false,responseVerified:false,model:'gemini-3.1-flash-lite',checkedAt:0,usage:null,message:externalEngineAllowed()?'Comprobando motor IA':'Modo local: sin motor externo conectado'};
+  let engineHealthRequestV131=null, engineActorV131='';
   const CONTROL_TASKS_TABLE_V834='nv_ai_control_tasks';
   const CONTROL_STATE_TABLE_V834='nv_ai_control_state';
   let controlSyncTimerV834=null;
@@ -38,6 +39,12 @@
   function userKey(){
     const s=window.AppState?.session||{};
     return String(s.onlineUserId||s.userId||s.email||'central-admin').replace(/[^a-zA-Z0-9_-]/g,'_');
+  }
+  function syncEngineActorV131(){
+    const actor=adminAllowed()?userKey():'';
+    if(actor===engineActorV131)return;
+    engineActorV131=actor;engineHealthRequestV131=null;
+    engineState={mode:externalEngineAllowed()?'checking':'local',configured:false,migrationReady:false,responseVerified:false,model:'gemini-3.1-flash-lite',checkedAt:0,usage:null,message:externalEngineAllowed()?'Comprobando motor IA':'Modo local: sin motor externo conectado'};
   }
   function historyKey(){ return `nv_ai_conversation_v812_${userKey()}`; }
   function archiveKey(){ return `nv_ai_archives_v824_${userKey()}`; }
@@ -66,9 +73,11 @@
   function clampText(v,max=300){ return String(v??'').replace(/\s+/g,' ').trim().slice(0,max); }
   function safeHtml(v){ return esc(v).replace(/\n/g,'<br>'); }
   function engineLabel(mode=engineState.mode){
-    return mode==='external'?'IA conectada':mode==='checking'?'Comprobando IA':mode==='local-fallback'?'Respaldo local':'Análisis local';
+    if(mode==='external')return engineState.responseVerified?'Motor conectado':'Motor por verificar';
+    if(mode==='checking')return 'Comprobando motor';
+    return mode==='unavailable'?'Motor no disponible':'Modo local · Sin motor externo';
   }
-  function engineClass(mode=engineState.mode){ return mode==='external'?'online':mode==='checking'?'checking':mode==='local-fallback'?'warning':'local'; }
+  function engineClass(mode=engineState.mode){ return mode==='external'?(engineState.responseVerified?'online':'checking'):mode==='checking'?'checking':mode==='unavailable'?'warning':'local'; }
   function getSupabaseForAI(){ try { return window.getSupabaseClient ? getSupabaseClient() : null; } catch(_) { return null; } }
   function withTimeout(promise,ms=ENGINE_TIMEOUT_MS){
     let timer;
@@ -123,17 +132,20 @@
     return memoAiCalcV9(`sales:${periodDays}`,()=>{
     const {sales,products}=dataset();
     const now=Date.now();
-    const from=now-periodDays*86400000;
-    const rows=sales.filter(x=>Number(new Date(x.date||x.createdAt||0))>=from && (!window.saleVisibleToCurrentBusinessV801 || saleVisibleToCurrentBusinessV801(x)));
-    let revenue=0,cost=0,units=0;
+    const boliviaDate=new Date(now-4*3600000);
+    const from=periodDays===1?Date.UTC(boliviaDate.getUTCFullYear(),boliviaDate.getUTCMonth(),boliviaDate.getUTCDate(),4):now-periodDays*86400000;
+    const rows=sales.filter(x=>x&&!x.voided&&x.paymentStatus!=='voided'&&Number(new Date(x.date||x.createdAt||0))>=from && (!window.saleVisibleToCurrentBusinessV801 || saleVisibleToCurrentBusinessV801(x)));
+    let revenue=0,cost=0,units=0,unknownCosts=0;
     const byProduct=new Map();
     rows.forEach(s=>{
       revenue+=Number(s.total)||0;
+      if(!s.items?.length)unknownCosts++;
       (s.items||[]).forEach(it=>{
         const qty=Number(it.qty||it.quantity)||0;
         units+=qty;
         const product=products.find(p=>String(p.id)===String(it.productId))||{};
         const unitCost=Number(it.cost ?? it.unitCost ?? product.cost ?? product.baseCost ?? (window.grossCost?grossCost(product):0))||0;
+        if(qty>0&&unitCost<=0)unknownCosts++;
         const unitPrice=Number(it.price||it.unitPrice)||0;
         cost+=unitCost*qty;
         const key=it.productId||it.name||'sin-producto';
@@ -142,7 +154,7 @@
         byProduct.set(key,prev);
       });
     });
-    return {rows,revenue,cost,profit:revenue-cost,margin:revenue?((revenue-cost)/revenue*100):0,units,byProduct:[...byProduct.values()].sort((a,b)=>(b.revenue-b.cost)-(a.revenue-a.cost))};
+    return {rows,revenue,cost,profit:revenue-cost,margin:revenue?((revenue-cost)/revenue*100):0,units,unknownCosts,byProduct:[...byProduct.values()].sort((a,b)=>(b.revenue-b.cost)-(a.revenue-a.cost))};
     });
   }
   function clientStats(){
@@ -162,9 +174,10 @@
     return memoAiCalcV9('stock',()=>{
     const {products}=dataset();
     const threshold=Number(dataset().settings.lowStockThreshold||5);
-    const critical=products.filter(p=>Number(p.stock||0)<=threshold);
-    const negative=products.filter(p=>Number(p.stock||0)<0);
-    return {critical,negative,total:products.length};
+    const available=products.filter(p=>p.status!=='archived'&&p.stock!=null&&String(p.stock).trim()!==''&&Number.isFinite(Number(p.stock)));
+    const critical=available.filter(p=>Number(p.stock)<=threshold);
+    const negative=available.filter(p=>Number(p.stock)<0);
+    return {critical,negative,total:available.length};
     });
   }
   function normalizedName(v){ return String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim(); }
@@ -751,49 +764,49 @@
     const units=draft.items.reduce((n,x)=>n+Number(x.quantity||0),0);const total=draft.items.reduce((n,x)=>n+Number(x.quantity||0)*Number((x.manualPrice ?? x.unitPrice) || 0),0);const stockOk=draft.items.every(x=>Number(x.stock||0)>=Number(x.quantity||0));const clientText=draft.clientName?` para <b>${esc(draft.clientName)}</b>`:'';
     return {...base,title:draft.type==='create_quote'?'Cotización lista para revisar':'Venta y recibo listos para revisar',body:`Preparé ${units} unidad(es)${clientText}. ${total>0?`Total estimado: <b>${money(total)}</b>.`:''} La forma de pago se elegirá al confirmar y el recibo se generará después de guardar la venta.`,cards:[['Cliente',draft.clientName||'Por definir'],['Unidades',units],['Total estimado',total>0?money(total):'Revisar precio'],['Stock',stockOk?'Disponible':'Revisar']],list:draft.items.map(x=>`${x.quantity} × ${x.productName} · ${money(x.manualPrice??x.unitPrice)}${Number(x.manualPrice)>0&&Number(x.manualPrice)!==Number(x.unitPrice)?` (antes ${money(x.unitPrice)})`:''} · stock ${x.stock}`),suggestions:[],operationalReady:true};
   }
-  async function invokeErrorMessageV824(error){
-    let message=clampText(error?.message||'El motor IA no pudo responder.',180);
-    let status='';
-    try{
-      const response=error?.context;
-      if(response){
-        status=String(response.status||'');
-        const clone=typeof response.clone==='function'?response.clone():response;
-        let data=null;
-        try{ data=await clone.json(); }catch(_){ try{ data={message:await clone.text()}; }catch(__){} }
-        const detail=data?.message||data?.error?.message||data?.error||data?.details;
-        if(detail) message=clampText(detail,220);
-      }
-    }catch(_){ }
-    return `${status?`Error ${status}: `:''}${message}`;
-  }
-
   async function checkEngine(force=false){
+    syncEngineActorV131();
     if(!adminAllowed()) return engineState;
-    if(window.NATURA_ONLINE_CONFIG?.externalAIEnabled!==true){engineState={...engineState,mode:'local',configured:false,checkedAt:Date.now(),message:'Modo local: sin API de pago ni envío externo de datos'};updateEngineUI();return engineState;}
+    if(!externalEngineAllowed()){engineState={...engineState,mode:'local',configured:false,responseVerified:false,checkedAt:0,usage:null,message:'No se usa un proveedor externo. El análisis local sigue disponible.'};updateEngineUI();return engineState;}
+    if(!navigator.onLine){engineState={...engineState,mode:'unavailable',responseVerified:false,checkedAt:0,message:'Sin internet. El análisis local sigue disponible.'};updateEngineUI();return engineState;}
+    if(engineHealthRequestV131)return engineHealthRequestV131;
     if(!force && engineState.checkedAt && Date.now()-engineState.checkedAt<ENGINE_HEALTH_TTL) return engineState;
-    if(!navigator.onLine){ engineState={...engineState,mode:'local',configured:false,checkedAt:Date.now(),message:'Sin internet: análisis local'}; updateEngineUI(); return engineState; }
     const sb=getSupabaseForAI();
-    if(!sb?.functions?.invoke){ engineState={...engineState,mode:'local',configured:false,checkedAt:Date.now(),message:'Edge Functions no disponible'}; updateEngineUI(); return engineState; }
+    if(!sb?.functions?.invoke){return engineUnavailableV131('No se pudo verificar el motor. El análisis local sigue disponible.');}
     engineState={...engineState,mode:'checking',message:'Comprobando motor IA'}; updateEngineUI();
-    try{
-      const result=await withTimeout(sb.functions.invoke(AI_FUNCTION_NAME,{body:{action:'health'}}),12000);
-      if(result?.error) throw new Error(result.error.message||'No se pudo comprobar el motor IA.');
-      const data=result?.data||{};
-      engineState={mode:(data.configured&&data.migrationReady)?'external':'local',configured:!!data.configured,migrationReady:!!data.migrationReady,model:data.model||engineState.model,checkedAt:Date.now(),usage:data.usage||null,message:data.message||((data.configured&&data.migrationReady)?'Motor IA disponible':'Configuración pendiente')};
-    }catch(error){ engineState={...engineState,mode:'local',configured:false,checkedAt:Date.now(),message:clampText(error.message||'Motor no disponible',120)}; }
-    updateEngineUI();
-    return engineState;
+    const user=userKey();
+    const request=(async()=>{
+      try{
+        const result=await withTimeout(sb.functions.invoke(AI_FUNCTION_NAME,{body:{action:'health'}}),4000);
+        if(!adminAllowed()||user!==userKey())return engineState;
+        if(result?.error||result?.data?.ok!==true||typeof result.data.configured!=='boolean')return engineUnavailableV131();
+        const {configured,migrationReady,model,usage}=result.data;
+        const mode=configured?(migrationReady?'external':'unavailable'):'local';
+        engineState={mode,configured,migrationReady:!!migrationReady,responseVerified:false,model:model||engineState.model,checkedAt:Date.now(),usage:mode==='external'?usage||null:null,message:mode==='external'?'Hay un proveedor configurado; falta confirmar una respuesta.':configured?'El motor aún no está listo. Puedes seguir con el análisis local.':'No hay un proveedor externo conectado. Puedes seguir con el análisis local.'};
+        updateEngineUI();return engineState;
+      }catch(_){return adminAllowed()&&user===userKey()?engineUnavailableV131():engineState;}
+    })().finally(()=>{if(engineHealthRequestV131===request)engineHealthRequestV131=null;});
+    engineHealthRequestV131=request;
+    return request;
+  }
+  function engineUnavailableV131(message='El motor externo no está disponible. Puedes seguir con el análisis local.'){
+    engineState={...engineState,mode:'unavailable',responseVerified:false,checkedAt:Date.now(),usage:null,message};
+    updateEngineUI();return engineState;
   }
   async function answerWithEngine(question){
-    if(window.NATURA_ONLINE_CONFIG?.externalAIEnabled!==true)throw new Error('Modo local sin envío externo de datos');
+    if(!externalEngineAllowed()||!adminAllowed())throw new Error('Modo local sin envío externo de datos');
+    const user=userKey();
     const health=await checkEngine(false);
-    if(health.mode!=='external') throw new Error(health.message||'Motor externo no disponible.');
+    if(health.mode!=='external'||!adminAllowed()||user!==userKey()) throw new Error(health.message||'Motor externo no disponible.');
     const sb=getSupabaseForAI();
-    const result=await withTimeout(sb.functions.invoke(AI_FUNCTION_NAME,{body:{action:'chat'}}));
-    if(result?.error) throw new Error(await invokeErrorMessageV824(result.error));
-    if(!result?.data?.ok) throw new Error(clampText(result?.data?.message||result?.data?.error?.message||'Respuesta IA inválida.',220));
-    engineState={...engineState,mode:'external',configured:true,migrationReady:true,model:result.data.model||engineState.model,usage:result.data.usage||engineState.usage,checkedAt:Date.now(),message:'Motor IA conectado'};
+    let result;
+    try{result=await withTimeout(sb.functions.invoke(AI_FUNCTION_NAME,{body:{action:'chat'}}),7000);}
+    catch(_){if(adminAllowed()&&user===userKey())engineUnavailableV131();throw Error('El motor externo no respondió.');}
+    if(!adminAllowed()||user!==userKey())throw Error('La sesión del asistente cambió.');
+    if(result?.error||!result?.data?.ok||!result.data.answer||typeof result.data.answer!=='object'){
+      engineUnavailableV131();throw Error('El motor externo no devolvió una respuesta válida.');
+    }
+    engineState={...engineState,mode:'external',configured:true,migrationReady:true,responseVerified:true,model:result.data.model||engineState.model,usage:result.data.usage||engineState.usage,checkedAt:Date.now(),message:'Última consulta externa respondida correctamente.'};
     updateEngineUI();
     return shapeOperationalResponseV829(question,normalizeEngineResponse(result.data));
   }
@@ -801,7 +814,7 @@
     const badge=document.getElementById('nvAiEngineBadge');
     if(badge){ badge.className=`nvAiEngineBadge ${engineClass()}`; badge.innerHTML=`<i></i><span>${esc(engineLabel())}</span>`; badge.title=engineState.message||engineLabel(); }
     const usage=document.getElementById('nvAiUsage');
-    if(usage){ const u=engineState.usage; usage.textContent=u&&Number.isFinite(Number(u.used))?`${u.used}/${u.limit} consultas hoy`:(engineState.mode==='external'?'Motor disponible':'Modo local seguro'); }
+    if(usage){ const u=engineState.usage; usage.textContent=engineState.mode==='external'&&engineState.responseVerified&&u&&Number.isFinite(Number(u.used))?`${u.used}/${u.limit} consultas hoy`:engineState.message; }
     document.querySelectorAll?.('.nvAiEngineMini').forEach(el=>{ el.className=`nvAiEngineMini ${engineClass()}`; el.textContent=engineLabel(); });
   }
 
@@ -997,9 +1010,18 @@
     if (/resumen automatico|resumen automático|informe diario/.test(q)){const sum=ensureDailySummaryV832();return {title:sum.title,body:sum.body,list:sum.facts,suggestions:['Abrir iniciativa y control','Dame el resumen semanal','¿Qué debo atender primero?']};}
     if (/resumen|panorama|cómo va|como va/.test(q)) return {title:'Resumen ejecutivo',body:`En el periodo analizado hay <b>${st.rows.length} ventas</b> por ${money(st.revenue)}, utilidad estimada de ${money(st.profit)} y margen de ${st.margin.toFixed(1)}%.`,cards:[['Ventas',st.rows.length],['Ingresos',money(st.revenue)],['Por cobrar',money(rs.total)],['Alertas',recommendations().length]],list:recommendations().slice(0,4).map(x=>`${x.title}: ${x.detail}`),suggestions:['¿Qué debo atender primero?','¿Qué clientes requieren seguimiento?','¿Tengo stock crítico?']};
     if (/(últim[ao]s?|ultim[ao]s?|recientes?)\s+ventas?|ventas?\s+recientes?/.test(q)) { const recent=(AppState.sales||[]).slice().sort((a,b)=>Number(b.date||0)-Number(a.date||0)).slice(0,5); return {title:'Últimas ventas',body:recent.length?`Estas son tus <b>${recent.length}</b> ventas más recientes. Para anular, corregir o dejar saldo, entra a <b>Vender → Últimas</b>.`:'Todavía no hay ventas registradas.',list:recent.map(v=>`${esc(v.clientName||'Cliente')} · ${money(v.total)}${Number(v.pendingBalance||0)>0.009?` · debe ${money(v.pendingBalance)}`:''} · ${new Date(Number(v.date||0)).toLocaleString('es-BO',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`),suggestions:['Resumen de ventas de hoy','¿Quién me debe?']}; }
-    if (/venta|vendimos|factur/.test(q)) return {title:'Análisis de ventas',body:`Se registraron <b>${st.rows.length} operaciones</b> por ${money(st.revenue)}. La utilidad estimada es ${money(st.profit)} y el margen promedio ${st.margin.toFixed(1)}%.`,cards:[['Operaciones',st.rows.length],['Ingresos',money(st.revenue)],['Utilidad',money(st.profit)],['Margen',st.margin.toFixed(1)+'%']],suggestions:['Comparar productos','¿Qué producto deja más utilidad?','¿Cómo está mi margen?']};
+    if (/venta|vendimos|factur/.test(q)){
+      const estimated=!st.unknownCosts;
+      return {title:'Análisis de ventas',body:st.rows.length?`En los registros disponibles hay <b>${st.rows.length} ventas</b> por ${money(st.revenue)}. ${estimated?`La utilidad estimada es ${money(st.profit)} y el margen ${st.margin.toFixed(1)}%.`:'Faltan costos detallados para estimar la utilidad.'} El total vendido no equivale al dinero cobrado.`:'No hay ventas del período en los datos disponibles.',cards:st.rows.length?[['Ventas',st.rows.length],['Total vendido',money(st.revenue)],...(estimated?[['Utilidad estimada',money(st.profit)],['Margen estimado',st.margin.toFixed(1)+'%']]:[])]:undefined,action:{label:'Abrir ventas',tab:'vender'}};
+    }
+    if (/pedidos?/.test(q)&&/representantes?|pendientes|abiertos/.test(q)){
+      const rows=Array.isArray(AppState.purchaseOrders)?AppState.purchaseOrders.filter(Boolean):[];
+      const review=rows.filter(o=>['submitted','modified'].includes(o.status)).length;
+      const payment=rows.filter(o=>o.status==='approved_pending_payment').length;
+      return {title:'Pedidos de representantes',body:rows.length?'Resumen de los pedidos de representantes disponibles en este dispositivo. No incluye mayoristas, tienda ni WhatsApp.':'No tengo pedidos de representantes en la copia disponible. Eso no confirma que no haya pedidos pendientes.',cards:rows.length?[['Por revisar',review],['Por pagar',payment]]:undefined,action:{label:'Abrir pedidos',tab:'pedidos'}};
+    }
     if (/utilidad|margen|producto.*mejor|más rentable/.test(q)) { const top=st.byProduct.slice(0,5); return {title:'Productos con mayor utilidad estimada',body:top.length?'Cálculo basado en ventas y costos registrados.':'No hay ventas suficientes en el periodo.',table:top.map(x=>[x.name,x.qty,money(x.revenue-x.cost),x.revenue?(((x.revenue-x.cost)/x.revenue)*100).toFixed(1)+'%':'0%']),suggestions:['¿Qué producto debería impulsar?','Simular descuento del 5%']}; }
-    if (/stock|inventario|agot/.test(q)) return {title:'Estado de inventario',body:`Hay <b>${ss.critical.length} productos</b> en nivel crítico y ${ss.negative.length} con stock negativo.`,list:ss.critical.slice(0,8).map(p=>`${p.name||'Producto'}: ${Number(p.stock||0)} unidad(es)`),action:{label:'Abrir inventario',tab:'inventario'}};
+    if (/stock|inventario|agot/.test(q)) return {title:'Estado de inventario',body:ss.total?`De los <b>${ss.total} productos con stock registrado</b>, ${ss.critical.length} están en nivel crítico y ${ss.negative.length} tienen stock negativo.`:'No tengo existencias registradas en los datos disponibles.',list:ss.critical.slice(0,8).map(p=>`${p.name||'Producto'}: ${Number(p.stock)} unidad(es)`),action:{label:'Abrir inventario',tab:'inventario'}};
     if (/cliente|seguimiento|inactiv/.test(q)) return {title:'Seguimiento de clientes',body:`Se identificaron <b>${cs.inactive.length} clientes</b> sin movimiento en los últimos 30 días y ${cs.incomplete.length} fichas incompletas.`,list:cs.inactive.slice(0,8).map(c=>`${c.name||c.businessName||'Cliente sin nombre'} · ${c.phone||c.whatsapp||'sin teléfono'}`),action:{label:'Abrir clientes',tab:'clientes'},suggestions:['Preparar mensaje de seguimiento','¿Cuántas fichas están incompletas?']};
     if (/cobran|deuda|vencid|por cobrar/.test(q)) return {title:'Cobranzas',body:`El saldo pendiente estimado es ${money(rs.total)} en ${rs.open.length} cuenta(s). ${rs.overdue.length} están vencidas.`,cards:[['Pendientes',rs.open.length],['Saldo',money(rs.total)],['Vencidas',rs.overdue.length]],list:rs.overdue.slice(0,6).map(x=>`${x.clientName||x.customerName||'Cliente'}: ${money(x.balance)}`),action:{label:'Abrir cuentas por cobrar',tab:'por-cobrar'}};
     if (/qué debo|prioridad|alerta|recomienda|recomendación/.test(q)) { const rec=recommendations(); return {title:'Prioridades recomendadas',body:rec.length?'Estas recomendaciones se basan en datos y reglas locales verificables.':'No detecté alertas relevantes con los datos disponibles.',list:rec.map(x=>`${x.title} — ${x.detail}`),suggestions:rec.slice(0,3).map(x=>x.question)}; }
@@ -1335,13 +1357,13 @@
   function autoGrowComposerV831(input){
     if(!input)return;input.style.height='auto';input.style.height=`${Math.min(124,Math.max(46,input.scrollHeight))}px`;
   }
-  async function ask(question){
+  async function ask(question, options={}){
     resetAiCalcMemoV9();
     const input=document.getElementById('nvAiInput');
     const q=String(question||input?.value||'').trim();
     const now=Date.now();
     if(!q || !adminAllowed()) return;
-    if(directorModeV830!=='analyze' && window.nv12IsInventoryCommand?.(q)){window.nv12OpenCommand(q);return;}
+    if(!options.localOnly && directorModeV830!=='analyze' && window.nv12IsInventoryCommand?.(q)){window.nv12OpenCommand(q);return;}
     if(pendingQuestion){window.showToast?.('La consulta anterior sigue procesándose. Espera unos segundos o usa Recuperar asistente.','error');return;}
     const last=readConversation().slice(-1)[0];
     if(last?.role==='user'&&normalizedName(last.text)===normalizedName(q)&&now-last.at<1800) return;
@@ -1350,6 +1372,7 @@
     if(input){input.value='';autoGrowComposerV831(input);}
     clearComposerDraft();
     const requestId=uid();
+    const requestActor=userKey();
     try{addEntry({role:'user',text:q,requestId,at:now});}
     catch(error){window.showToast?.('No se pudo guardar la consulta localmente.','error');return;}
     pendingQuestion=q; pendingRequestId=requestId;
@@ -1357,32 +1380,33 @@
     renderConversation(true);
     clearTimeout(answerTimer);
     answerTimer=setTimeout(()=>{
-      if(pendingRequestId!==requestId)return;
+      if(pendingRequestId!==requestId||!adminAllowed()||requestActor!==userKey())return;
       addEntry({role:'assistant',requestId,response:{title:'El asistente fue recuperado',body:'La consulta excedió el tiempo permitido y fue cancelada para evitar que la pantalla quede bloqueada. Puedes volver a enviarla.',diagnostic:'Tiempo máximo de espera superado.',engine:'local'},at:Date.now()});
       resetPendingV831('El asistente fue liberado automáticamente.');
     },REQUEST_WATCHDOG_MS);
     try{
       let response;
-      const mode=effectiveDirectorModeV830(q);
+      const mode=options.localOnly?'analyze':effectiveDirectorModeV830(q);
+      const mayUseExternal=!options.localOnly&&externalEngineAllowed();
       const deterministic=mode==='operate'?directorOperationalResponseV830(q):null;
       if(deterministic){
         // Las operaciones se preparan de inmediato con datos locales verificables. Gemini no puede bloquear el flujo.
         response=deterministic;
       } else if(mode==='analyze'){
         const local=answerLocal(q); local.engine='local'; response=local;
-        if(navigator.onLine){
+        if(mayUseExternal){
           try{ response=await withTimeout(answerWithEngine(q),12000); }
-          catch(error){response=local;response.engine='local-fallback';response.diagnostic=clampText(error.message||'Motor externo no disponible',220);}
+          catch(_){if(engineState.mode==='external'||engineState.mode==='checking')engineUnavailableV131();response=local;if(engineState.mode!=='local'){response.engine='local-fallback';response.diagnostic='El motor no pudo responder. Esta respuesta usa los datos disponibles del dispositivo.';}}
         }
       } else {
         response=answerLocal(q);response.engine='local';
         // Unknown operational language can use the external interpreter, but remains a draft.
-        if(navigator.onLine){
+        if(mayUseExternal){
           try{response=await withTimeout(answerWithEngine(q),12000);}
-          catch(error){response.diagnostic=clampText(error.message||'Motor externo no disponible',220);response.engine='local-fallback';}
+          catch(_){if(engineState.mode==='external'||engineState.mode==='checking')engineUnavailableV131();if(engineState.mode!=='local'){response.diagnostic='El motor no pudo responder. Esta respuesta usa los datos disponibles del dispositivo.';response.engine='local-fallback';}}
         }
       }
-      if(pendingRequestId!==requestId)return;
+      if(pendingRequestId!==requestId||!adminAllowed()||requestActor!==userKey())return;
       response=enrichResponse(response,q);
       if(mode==='analyze'){response.operationalReady=false;response.proposals=(response.proposals||[]).filter(a=>['open_tab','open_backorders','open_receipt'].includes(a.type));}
       response.directorMode=mode;
@@ -1393,7 +1417,7 @@
       const primaryWork=response.operationalReady&&response.proposals?.[0]?response.proposals[0]:null;
       if(primaryWork)setTimeout(()=>{if(String(window.AppState?.currentTab)==='asistente-ia')openActionReview(primaryWork);},240);
     }catch(error){
-      if(pendingRequestId===requestId)addEntry({role:'assistant',requestId,response:{title:'No pude completar la consulta',body:'La operación fue detenida sin guardar cambios. El asistente ya está disponible para volver a intentar.',diagnostic:clampText(error.message||'',220),engine:'local'},at:Date.now()});
+      if(pendingRequestId===requestId&&adminAllowed()&&requestActor===userKey())addEntry({role:'assistant',requestId,response:{title:'No pude completar la consulta',body:'La operación fue detenida sin guardar cambios. El asistente ya está disponible para volver a intentar.',diagnostic:clampText(error.message||'',220),engine:'local'},at:Date.now()});
     }finally{
       if(pendingRequestId===requestId)resetPendingV831();
     }
@@ -1428,8 +1452,9 @@
           <div class="nvAiExecutiveStripV834"><span>Centro administrativo</span><strong>${esc(executiveOverviewV834().title)}</strong><button type="button" id="nvAiExecutiveOpenV834">Ver prioridades</button></div><div class="nvAiContext"><span>Analizando</span><strong id="nvAiContextLabel">${esc(assistantContext.label)}</strong><small>Datos empresariales autorizados · ninguna operación se ejecuta sin revisión</small></div>
           <section class="nvAiDashboardV824 ${dashboardCollapsedV824()?'collapsed':''}" id="nvAiDashboardV824"><button type="button" class="nvAiDashboardToggleV824" id="nvAiDashboardToggleV824"><span>Panel gerencial <small id="nvAiDashboardStateV824">${dashboardCollapsedV824()?'Mostrar':'Ocultar'}</small></span><b id="nvAiDashboardArrowV824">${dashboardCollapsedV824()?'⌄':'⌃'}</b></button><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b></div><div><small>Seguimientos</small><b id="nvAiStatFollow">${cs.inactive.length}</b></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
           <div class="nvAiFeed" id="nvAiFeed" aria-live="polite"></div><button type="button" class="nvAiJumpLatestV824" id="nvAiJumpLatestV824" aria-label="Ir al mensaje más reciente">↓</button>
+          <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas locales rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos de representantes están pendientes?">Pedidos</button></div>
           <div class="nvAiComposer"><textarea id="nvAiInput" rows="1" placeholder="Escribe una orden o consulta…" aria-label="Consulta para el asistente" data-nv-no-dirty="true"></textarea><button id="nvAiSend" type="button" aria-label="Enviar">➤</button></div>
-          <p class="nvAiDisclaimer">Director híbrido: el motor configurado interpreta; Natura Vida busca, calcula y prepara con datos reales. Tú editas, apruebas o rechazas.</p>
+          <p class="nvAiDisclaimer">${externalEngineAllowed()?'Natura Vida busca, calcula y prepara con los datos autorizados. Tú editas, apruebas o rechazas.':'Modo local · sin motor externo conectado. Puedes consultar los datos disponibles y preparar operaciones compatibles. Tú decides qué confirmar.'}</p>
         </main>
       </div>
     </section>`;
@@ -1441,6 +1466,7 @@
     document.getElementById('nvAiDashboardToggleV824').onclick=()=>setDashboardCollapsedV824(!document.getElementById('nvAiDashboardV824').classList.contains('collapsed'));
     document.getElementById('nvAiJumpLatestV824').onclick=()=>scrollLatestV824(true);
     document.getElementById('nvAiSend').onclick=()=>ask();
+    main.querySelectorAll('[data-nv-ai-local]').forEach(button=>button.onclick=()=>ask(button.dataset.nvAiLocal,{localOnly:true}));
     document.getElementById('nvAiRefreshRec').onclick=renderRecommendations;
     document.getElementById('nvAiAdminCenterV840').onclick=openAdministrativeCenterV840;
     document.getElementById('nvAiOpenActions').onclick=showActionHistory;
@@ -1466,6 +1492,7 @@
     checkEngine(false).catch(()=>{});
   }
   function renderAssistant(options={}){
+    syncEngineActorV131();
     if(!adminAllowed()){
       window.navigateTo?.('inicio');
       return;
@@ -1488,8 +1515,8 @@
     if(question) setTimeout(()=>ask(question),80);
   }
   function openSheet(){
-    ensureAiDemandServicesV9();
     if(!adminAllowed()) return;
+    ensureAiDemandServicesV9();
     closeSheet();
     const ctx=currentContext();
     const hasHistory=readConversation().length>0;
@@ -1544,6 +1571,7 @@
   }
 
   function openForContext(context={},question=''){
+    if(!adminAllowed()) return;
     ensureAiDemandServicesV9();
     const ctx={...currentContext(),...context};assistantContext=ctx;lastNonAiTab=ctx.tab==='asistente-ia'?'inicio':ctx.tab;closeSheet();window.navigateTo?.('asistente-ia');if(question)setTimeout(()=>ask(question),100);
   }
@@ -1561,7 +1589,9 @@
     window.addEventListener('orientationchange',scheduleFabPositionV9,{passive:true});
     document.addEventListener('focusin',scheduleFabPositionV9);
     document.addEventListener('focusout',scheduleFabPositionV9);
-    window.addEventListener('nv:ai-route-changed',ensureFab);
+    window.addEventListener('nv:ai-route-changed',()=>{syncEngineActorV131();ensureFab();});
+    window.addEventListener('offline',()=>{if(externalEngineAllowed()&&adminAllowed())engineUnavailableV131('Sin internet. El análisis local sigue disponible.');});
+    window.addEventListener('online',()=>{if(document.getElementById('nvAiEngineBadge')&&externalEngineAllowed()&&adminAllowed())void checkEngine(true);});
     setTimeout(ensureFab,250);
 
     // API pública vigente. V829 se conserva temporalmente porque la regresión
@@ -1577,6 +1607,6 @@
   window.__nvAiV840={VERSION,openAdministrativeCenterV840,readConversation,writeConversation,addEntry,clearConversation,readArchivesV824,archiveCurrentConversationV824,startNewConversationV824,dedupeEntriesV824,readActionHistory,answerLocal,businessSnapshot,recommendations,discountSimulation,checkEngine,answerWithEngine,renderAssistant,openSheet,openForContext,openActionReview,ask,botSvg,speakTextV826,stopSpeechV826,resolveDraftActionV829,buildActionProposals,shapeOperationalResponseV829,directorOperationalResponseV830,setDirectorModeV830,resetPendingV831,openControlCenterV832,readControlTasksV832,controlAlertsV832,businessEvaluationV832,dailySummaryV832,weeklySummaryV835,ensureWeeklySummaryV835,proactiveActionsV835,showProactiveBriefV835,productCommercialHealthV832,taskOverviewV834,executiveOverviewV834,syncControlCenterV834,installControlSyncV834,get controlSyncStateV834(){return {...controlSyncStateV834};},get directorMode(){return directorModeV830;},get engineState(){return {...engineState};}};
   window.__nvAiV9=window.__nvAiV840;
   window.__nvAiV829=window.__nvAiV840;
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',()=>setTimeout(install,0));
-  else setTimeout(install,0);
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',install,{once:true});
+  else install();
 })();
