@@ -7,6 +7,11 @@ const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300
 export function parseBusinessQuery(text) {
   const q=normalize(text).replace(/^[¿¡]+|[?.!]+$/g,'').replace(/^(?:pepe[, ]+|por favor[, ]+)/,'');
   if (!q || q.length>300 || /\b(?:agrega|agregar|sube|subele|aumenta|aumentar|modifica|cambia|anula|borra|elimina|ajusta|fija|descuenta|registra)\b/.test(q)) return null;
+  const combined=q.match(/^(.+?)\s+y\s+(cuanto (?:me )?(?:falta|queda|hay)(?: por| para)? cobrar|saldo por cobrar|cuentas por cobrar)$/);
+  if(combined){
+    const sales=parseBusinessQuery(combined[1]);
+    if(sales?.intent==='sales_today')return {intent:'sales_and_receivables',period:sales.period||'today',salesText:combined[1],receivablesText:combined[2]};
+  }
   const matches=[];
   if (/\b(?:stock bajo|stock critico|productos por agotarse|quedan pocas unidades|alertas de inventario)\b/.test(q)) matches.push({intent:'low_stock'});
   if (/\b(?:ventas?\b|vendi\b|vendimos\b|vendio\b)/.test(q)){
@@ -60,11 +65,39 @@ const amount=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/
 const signedStock=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^-?\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
 const cents=v=>{const n=amount(v), x=Math.round(n*100);return Number.isSafeInteger(x)&&x>=0&&Math.abs(n*100-x)<0.00001?x:NaN;};
 const label=s=>typeof s==='string'?s.trim().slice(0,120):'';
+// Only pending customer orders with no recorded sale belong to the projection.
+function summarizeWholesaleExposure(result,now){
+  const checked=Date.parse(result?.checkedAt),rows=result?.rows;
+  if(!result?.complete||!Array.isArray(rows)||!Number.isFinite(checked)||checked>+now+60000)return null;
+  const seen=new Set(),pending=[];
+  for(const row of rows){
+    if(typeof row?.id!=='string'||!row.id||seen.has(row.id)||!['pending','delivered','cancelled'].includes(row.status))return null;
+    seen.add(row.id);
+    if(row.status!=='pending'||row.sale_id!=null)continue;
+    if(!Array.isArray(row.lines)||!row.lines.length)return null;
+    let total=0;
+    for(const line of row.lines){
+      const qty=amount(line?.qty),price=cents(line?.price),subtotal=qty*price;
+      if(!Number.isSafeInteger(qty)||qty<1||!Number.isSafeInteger(subtotal)||subtotal<0)return null;
+      total+=subtotal;
+      if(!Number.isSafeInteger(total))return null;
+    }
+    pending.push({name:label(row.name)||'Pedido sin nombre',total});
+  }
+  const total=pending.reduce((sum,row)=>sum+row.total,0);
+  if(!Number.isSafeInteger(total))return null;
+  return {total,count:pending.length,examples:pending.sort((a,b)=>b.total-a.total).slice(0,5)};
+}
 export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
   const p=parseBusinessQuery(text);
   if (!p) return none('unsupported','Puedo consultar stock por producto, stock bajo, ventas de hoy y pedidos mayoristas por entregar. No preparo cambios en esta consulta.');
   const {intent}=p;
   if (intent==='clarify') return none(intent,p.answer);
+  if(intent==='sales_and_receivables'){
+    const [sales,receivables]=await Promise.all([answerBusinessQuery(p.salesText,adapter,{now}),answerBusinessQuery(p.receivablesText,adapter,{now})]);
+    const verified=sales.source==='supabase'&&receivables.source==='supabase';
+    return {intent,period:p.period,answer:[sales.answer,receivables.answer].join(' '),source:verified?'supabase':null,checked_at:verified?receivables.checked_at:null,partial:!verified||!!receivables.partial,sales,receivables};
+  }
   try {
     const result=intent==='sales_today'?await adapter.salesToday(boliviaSalesBounds(now,p.period)):intent==='wholesale_pending'?await adapter.wholesalePending():intent==='receivables_open'?await adapter.receivables():intent==='client_search'?await adapter.clients({field:p.field}):await adapter.inventory();
     const checkedAt=Date.parse(result?.checkedAt);
@@ -150,7 +183,14 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
       if(![sold,collected,open].every(Number.isSafeInteger))return unavailable(intent);
       const fmt=c=>'Bs '+(c/100).toFixed(2);
       const examples=pending.sort((a,b)=>b.balance-a.balance).slice(0,5).map(p=>p.reference+': '+fmt(p.balance)).join('; ');
-      return reply(`Ventas de Natura aún con saldo: ${pending.length}. Vendido en esas ventas: ${fmt(sold)}. Ya cobrado: ${fmt(collected)}. Falta cobrar: ${fmt(open)}.${examples?' Saldos mayores: '+examples+'.':''} No incluye cuentas históricas importadas ni pedidos sin venta.`,{count:pending.length,sold_bob:sold/100,collected_bob:collected/100,pending_bob:open/100});
+      let orders=null;
+      try{orders=summarizeWholesaleExposure(await adapter.wholesaleExposure(),now)}catch{/* Preserve verified receipts when the order read is unavailable. */}
+      const debt=`Saldo de ventas ya registradas: ${fmt(open)}${pending.length?' en '+pending.length+' ventas':''}.`;
+      const ordersText=orders?`Pedidos mayoristas por entregar y cobrar (todavía sin venta): ${fmt(orders.total)} en ${orders.count} ${orders.count===1?'pedido':'pedidos'}.${orders.examples.length?' '+orders.examples.map(o=>o.name+': '+fmt(o.total)).join('; ')+'.':''}`:'No pude verificar el importe de los pedidos por entregar y cobrar.';
+      const answer=[debt,ordersText,examples?'Saldos de ventas: '+examples+'.':'','No incluye cuentas históricas importadas.'].filter(Boolean).join(' ');
+      const snapshot=reply(answer,{count:pending.length,sold_bob:sold/100,collected_bob:collected/100,pending_bob:open/100,pending_orders_bob:orders?orders.total/100:null,pending_orders_count:orders?.count??null});
+      if(!orders)snapshot.partial=true;
+      return snapshot;
     }
     if (intent==='sales_today') {
       // Caller maps valid booked sales to 'recorded' and annulled sales to 'voided'.
