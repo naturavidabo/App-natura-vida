@@ -96,7 +96,6 @@ function openPaymentMethodSelectorV826(options = {}) {
         <button type="button" data-pay-method="qr"><span class="nv8211PayIcon qr">${paymentIconV8211('qr')}</span><b>QR</b></button>
         <button type="button" data-pay-method="credit"><span class="nv8211PayIcon credit">${paymentIconV8211('credit')}</span><b>Crédito</b></button>
       </div>
-      <div class="nv8211PaymentHint" id="nv8211PaymentHint"></div>
       <section id="nv826CashPanel" class="nv826PaymentPanel">
         <div class="field"><label>Monto recibido en efectivo</label><input id="nv826CashAmount" type="number" inputmode="decimal" min="0" max="${total}" step="0.01" value="${initial?.method === 'cash' ? Number(initial.amountPaid || total) : total}"></div>
         <div class="nv11QuickAmt"><button type="button" data-q="all">Todo</button><button type="button" data-q="half">Mitad</button><button type="button" data-q="none">Nada · al fío</button></div>
@@ -141,7 +140,6 @@ function openPaymentMethodSelectorV826(options = {}) {
         selected = method;
         buttons.forEach(button => button.classList.toggle('active', button.dataset.payMethod === method));
         Object.entries(panels).forEach(([name, panel]) => panel.classList.toggle('hidden', name !== method));
-        const hint=overlay.querySelector('#nv8211PaymentHint');if(hint)hint.textContent=({cash:'El efectivo se sumará a la rendición del vendedor.',qr:'El pago digital debe confirmarse antes del recibo.',credit:'El saldo pendiente quedará en cuentas por cobrar.'})[method]||'';
         validation.textContent = '';
       };
       buttons.forEach(button => button.onclick = () => choose(button.dataset.payMethod));
@@ -927,8 +925,6 @@ function openCheckoutSheet() {
     <section class="nv771DeliveryToggle"><label><input id="ck_requiresDeliveryV771" type="checkbox"><span><strong>Requiere entrega</strong><small>Crear una entrega pendiente para planificarla en una ruta.</small></span></label><div id="ck_deliveryFieldsV771" class="hidden"><div class="field-row"><div class="field"><label>Fecha solicitada</label><input id="ck_deliveryDateV771" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Prioridad</label><select id="ck_deliveryPriorityV771"><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></div></div><div class="field"><label>Dirección de entrega</label><input id="ck_deliveryAddressV771" value="${initialClientV827 ? escapeHtml(initialClientV827.address || initialClientV827.locationLabel || '') : ''}" placeholder="Dirección, zona o referencia"></div><div class="field"><label>Observación de entrega</label><textarea id="ck_deliveryNotesV771" placeholder="Horario, persona de contacto o indicación especial"></textarea></div></div></section>
     <div class="totalbox"><span class="lbl">Total a cobrar</span><span class="val">${fmtMoney(total)}</span></div>
     <div id="ckPaymentSummaryV826">${paymentChoiceSummaryV826(null,total)}</div>
-    <div class="v7CashNotice">Al continuar elegirás Efectivo, QR / transferencia o Crédito. El recibo ya no incorpora el QR.</div>
-    <div class="v7CashNotice">La operación usa un identificador único. Si se corta la conexión, se verificará primero si la venta ya quedó guardada para evitar duplicarla.</div>
     <div id="ckSaleErrorV829" class="hidden"></div>
     <div class="actions stickyActions"><button class="btn block" id="confirmSale">Elegir forma de pago</button></div>`;
   openSheet(html, (overlay, close) => {
