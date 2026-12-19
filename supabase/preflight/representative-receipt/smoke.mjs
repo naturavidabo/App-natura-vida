@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {createInterface} from 'node:readline';
 const { PGlite } = await import(process.env.NV_PGLITE_MODULE || '@electric-sql/pglite');
 const db=new PGlite();
 const rep='00000000-0000-0000-0000-000000000001',admin='00000000-0000-0000-0000-000000000002',other='00000000-0000-0000-0000-000000000003',rid='00000000-0000-0000-0000-000000000010',oldRid='00000000-0000-0000-0000-000000000011';
@@ -13,7 +14,7 @@ try {
  create table public.profiles(id uuid primary key,status text,role text,commercial_role text);
  create function public.is_admin_v7() returns boolean language sql security definer as $$select exists(select 1 from public.profiles where id=auth.uid() and status='activo' and role='administrador')$$;
  create table public.products(id text primary key,name text,status text,stock numeric,updated_at timestamptz);
- create table public.purchase_orders(id text primary key,representative_user_id uuid not null, status text,payment_status text,receipt_number text,order_number text,payload jsonb,paid_at timestamptz,updated_at timestamptz,updated_by uuid,total numeric);
+ create table public.purchase_orders(id text primary key,representative_user_id uuid not null, status text,payment_status text,receipt_number text,order_number text,payload jsonb,paid_at timestamptz,updated_at timestamptz,updated_by uuid,total numeric,representative_name text,cancelled_at timestamptz);
  create table public.representative_stock(representative_user_id uuid,product_id text,stock numeric not null check(stock>=0),acquisition_cost numeric not null,updated_at timestamptz,primary key(representative_user_id,product_id));
  create table public.representative_stock_movements(movement_id uuid primary key,representative_user_id uuid,product_id text,delta numeric,created_by uuid);
  create table public.stock_movements_v7(product_id text,representative_user_id uuid,order_id text,movement_type text,quantity numeric,central_stock_after numeric,representative_stock_after numeric,created_by uuid,metadata jsonb);
@@ -26,14 +27,52 @@ try {
  insert into public.representative_stock values ('${rep}','p',2,5,now());
  insert into public.purchase_orders(id,representative_user_id,status,payment_status,order_number,payload,total) values
  ('new','${rep}','approved_pending_payment','pending','001','{"items":[{"productId":"p","qty":2,"unitPrice":9},{"productId":"p","qty":2,"unitPrice":11}]}',40),
- ('old','${rep}','paid','paid','000','{"items":[{"productId":"p","qty":4,"unitPrice":10}]}',40);
+ ('old','${rep}','paid','paid','000','{"items":[{"productId":"p","qty":4,"unitPrice":10}]}',40),
+ ('unpaid-cancel','${rep}','approved_pending_payment','pending','002','{"items":[{"productId":"p","qty":2,"unitPrice":10}]}',20);
  `);
- for(const name of ['schema.sql','payment.sql'])await db.exec(fs.readFileSync(new URL(name,import.meta.url),'utf8'));
+ for(const name of ['schema.sql','payment.sql','live-cancel-fixture.sql'])await db.exec(fs.readFileSync(new URL(name,import.meta.url),'utf8'));
  const actor=async id=>{await db.exec('reset role; set role authenticated');await q("select set_config('request.claim.sub',$1,false)",[id]);};
  const inspect=async()=>db.exec('reset role');
+ if(process.argv.includes('--bridge')){
+   const actors={admin,rep,other};
+   const fun={
+     nv_rep_dispatch:['p_order_id'],
+     nv_rep_receive:['p_order_id','p_received','p_note'],
+     nv_rep_report_stock:['p_id','p_product','p_counted','p_note'],
+     nv_rep_review_stock:['p_id','p_approve'],
+     admin_confirm_order_payment_v7:['p_order_id'],
+     cancel_purchase_order_v7:['p_order_id']
+   };
+   console.log(JSON.stringify({ready:true}));
+   for await(const line of createInterface({input:process.stdin})){
+     try{
+       const {kind,user,name,args={}}=JSON.parse(line);
+       if(!Object.hasOwn(actors,user))throw Error('Test role unrecognized');
+       await actor(actors[user]);
+       let data;
+       if(kind==='rpc'&&Object.hasOwn(fun,name)){
+         const keys=fun[name];
+         data=(await q('select public.'+name+'('+keys.map((k,i)=>'$'+(i+1)+(k==='p_received'?'::jsonb':'')).join(',')+') as result',keys.map(k=>k==='p_received'?JSON.stringify(args[k]):args[k])))[0].result;
+       }else if(kind==='select'&&name==='nv_rep_receipts'){
+         data=await q('select order_id,representative_user_id,state,expected,received,note from public.nv_rep_receipts where order_id=any($1::text[])',[args.ids]);
+       }else if(kind==='select'&&name==='nv_rep_stock_reports'){
+         data=await q("select id,representative_user_id,product_id,expected,counted,note from public.nv_rep_stock_reports where state='pending' order by created_at limit 50");
+       }else if(kind==='snapshot'&&user==='admin'){
+         await inspect();
+         data=(await q("select (select stock from products where id='p') as central, (select stock from representative_stock where product_id='p') as own, (select count(*)::int from stock_movements_v7 where movement_type='representative_receipt') as receipts, (select count(*)::int from representative_stock_movements) as adjustments"))[0];
+       }else throw Error('Test operation outside fixture');
+       console.log(JSON.stringify({data,error:null}));
+     }catch(error){console.log(JSON.stringify({data:null,error:{message:error.message}}));}
+   }
+ }else{
+ await actor(admin);
+ await eq("select (public.cancel_purchase_order_v7('unpaid-cancel'))->>'status' as result",'result','cancelled');
+ await inspect();
+ await eq("select stock from public.products where id='p'",'stock','10');
  await actor(admin);
  await q("select public.admin_confirm_order_payment_v7('new')");
  await q("select public.admin_confirm_order_payment_v7('new')");
+ await assert.rejects(q("select public.cancel_purchase_order_v7('new')"),/proceso de ajuste/);
  await inspect();
  await eq("select stock from public.products where id='p'",'stock','6');
  await eq("select stock from public.representative_stock where product_id='p'",'stock','2');
@@ -71,4 +110,5 @@ try {
  await eq("select count(*)::int as n from public.representative_stock_movements",'n',1);
  await eq("select has_function_privilege('authenticated','public.adjust_representative_stock(uuid,text,numeric)','execute') as allowed",'allowed',false);
  console.log('Postgres aislado: pago solo reserva, bloquea recepciones prematuras y ajenas, pedido antiguo excluido; parcial y repetición acreditan 3 una vez; reporte no escribe hasta aprobar; aprobación idempotente y conteo obsoleto rechazado.');
+ }
 } finally { await db.close(); }
