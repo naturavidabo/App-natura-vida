@@ -1,0 +1,3 @@
+# Consultas iniciales de Natura (candidata)
+Usa únicamente el JWT del administrador central y la clave pública de Supabase. No se configura clave privilegiada, motor externo ni rutas de escritura. Lee profiles, clients, sales y app_records con las políticas existentes, sin migraciones.
+Desplegar primero en el proyecto de prueba; usar verificación JWT y una lista de orígenes exactos. NV_READ_ENABLED no se activa por defecto. Comprobar cuentas administradora, representante, bloqueada y anónima en la copia. El desactivado es la primera reversión. No sustituir la función actual ni el sitio oficial sin comprobar la integración del cliente y el flujo Android existente.
