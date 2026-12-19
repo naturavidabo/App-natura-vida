@@ -3442,3 +3442,7 @@ body:has(.nvAiChatFirstV131.has-keyboard) nav.bottom{visibility:hidden}
 .nvAiChatFirstV131 .nvAiComposer #nvAiMicV131{flex:0 0 42px;display:grid;place-items:center;background:#eaf5ed;color:#145237;border:1px solid #d2e7d9}
 .nvAiChatFirstV131 .nvAiComposer #nvAiMicV131[aria-pressed="true"]{background:#ffeadd;color:#783815;border-color:#ecc7b4}
 .nvAiMicStatusV131{display:block;color:#527462;font-size:.72rem;padding:4px 6px 0}.nvAiMicStatusV131:empty{display:none}
+
+.nvAiStartCardsV131{display:grid;gap:7px;width:min(100%,365px);margin:14px auto 0}
+.nvAiStartCardsV131 button{background:#fff;border:1px solid #dcebe2;color:#174734;border-radius:13px;min-height:47px;padding:8px 12px;text-align:left;display:grid;gap:3px}
+.nvAiStartCardsV131 button b{font-size:.82rem}.nvAiStartCardsV131 button span{font-size:.74rem;color:#496956}

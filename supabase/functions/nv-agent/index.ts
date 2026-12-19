@@ -42,13 +42,14 @@ function businessAdapter(reader,intent){
   async inventory(){
    const config=intent==='low_stock'?checked(reader.from('app_records')
     .select('threshold:payload->value->lowStockThreshold').eq('store_name','settings').eq('record_id','main').eq('visibility','shared').order('updated_at',{ascending:false}).limit(1).maybeSingle()):Promise.resolve(null);
-   const [products, settings]=await Promise.all([
-     allBusinessRows((a,b)=>reader.from('products').select('id,name,sku,stock',{count:'exact'}).eq('status','active').order('id').range(a,b)),
-     config
+   const [products,settings,balances]=await Promise.all([
+     allBusinessRows((a,b)=>reader.from('products').select('id,name,sku',{count:'exact'}).eq('status','active').order('id').range(a,b)),
+     config,checked(reader.rpc('nv131_inventory_balance'))
    ]);
-   // Same default as the app's inventory view when no custom threshold exists.
-   const minStock=settings?.threshold??5;
-   return snapshot(products.map(p=>({...p,minStock})));
+   if(!balances||typeof balances!=='object'||Array.isArray(balances)||products.length!==Object.keys(balances).length||products.some(p=>!Object.hasOwn(balances,p.id)))throw Error('UNSTABLE_INVENTORY');
+   const raw=settings?.threshold;
+   const minStock=raw!=null&&String(raw).trim()!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0?Number(raw):5;
+   return snapshot(products.map(p=>({...p,stock:balances[p.id],minStock})));
   },
   async salesToday({from,to}){
    const rows=await allBusinessRows((a,b)=>reader.from('sales')

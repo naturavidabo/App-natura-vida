@@ -21,7 +21,7 @@ function createClient(_url,key,opts) {
  if(key==='test-public'){
   scopedCount++;
   assert.equal(opts.global.headers.Authorization,'Bearer admin');
-  return {from:readonly};
+  return {from:readonly,rpc:async name=>{assert.equal(name,'nv131_inventory_balance');return {data:{p100:-4}};}};
  }
  assert.equal(key,'test-service');
  return {auth:{getUser:async token=>({data:{user:token==='bad'?null:{id:token}}})},from(table){assert.equal(table,'profiles');const q={select(){return q},eq(_k,id){q.id=id;return q;},maybeSingle(){return Promise.resolve({data:{id:q.id,commercial_role:q.id==='admin'?'central_admin':'field_seller',role:q.id==='admin'?'administrador':'representante',status:'activo'}});}};return q;},rpc(name){if(name!=='nv12_take_quota')writeCount++;return Promise.resolve({data:true});}};
@@ -36,7 +36,7 @@ assert.equal((await ask('Stock de PRUEBA-100',{actor:'seller'})).s,403);
 assert.equal((await ask('Stock de PRUEBA-100',{origin:'https://other.invalid'})).s,403);
 assert.equal(scopedCount,0);
 const product=await ask('Stock de PRUEBA-100');
-assert.equal(product.data.stock,0);assert.equal(product.data.source,'supabase');assert.match(product.data.checked_at,/Z$/);
+assert.equal(product.data.stock,-4);assert.equal(product.data.source,'supabase');assert.match(product.data.checked_at,/Z$/);
 assert.equal((await ask('¿Cuánto vendimos hoy?')).data.total_bob,52.5);
 assert.equal((await ask('¿Cuántos pedidos por entregar hay?')).data.count,2);
 assert.equal((await ask('Stock bajo')).data.count,1);

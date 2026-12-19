@@ -29,7 +29,7 @@ export function boliviaDayBounds(now) {
 const none=(intent,answer)=>({intent,answer,source:null,checked_at:null});
 const unavailable=intent=>none(intent,'No pude confirmar los datos en Supabase. No puedo decir que el resultado sea cero.');
 const amount=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
-const count=v=>Number.isSafeInteger(amount(v))&&amount(v)>=0?amount(v):NaN;
+const signedStock=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^-?\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
 const label=s=>typeof s==='string'?s.trim().slice(0,120):'';
 export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
   const p=parseBusinessQuery(text);
@@ -52,16 +52,16 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
       const tokens=query.split(' ').filter(t=>!['de','del','la','el'].includes(t));
       const suggestions=exact.length?exact:rows.filter(r=>tokens.every(t=>canonical(r.name+' '+(r.sku||'')).split(/[^a-z0-9]+/).includes(t)));
       if (exact.length!==1) return reply(suggestions.length?'Hay posibles coincidencias. Indica el nombre exacto o SKU.':'No encontré un producto con ese nombre o SKU.',{matches:suggestions.slice(0,6).map(r=>({name:label(r.name),sku:label(r.sku)}))});
-      const row=exact[0], qty=count(row.stock);
+      const row=exact[0], qty=signedStock(row.stock);
       if (!Number.isFinite(qty)) return reply(`No hay stock confirmado para ${label(row.name)}.`,{stock:null});
-      return reply(`${label(row.name)}: ${qty} unidades en stock.`,{stock:qty});
+      return reply(`${label(row.name)}: ${qty} unidades disponibles.`,{stock:qty});
     }
     if (intent==='low_stock') {
-      const valid=rows.filter(r=>label(r.name)&&Number.isFinite(count(r.stock))&&Number.isFinite(count(r.minStock)));
+      const valid=rows.filter(r=>label(r.name)&&Number.isFinite(signedStock(r.stock))&&Number.isFinite(amount(r.minStock))&&amount(r.minStock)>=0);
       if (rows.length&&!valid.length) return unavailable(intent);
-      const low=valid.filter(r=>count(r.stock)<=count(r.minStock)).sort((a,b)=>count(a.stock)-count(b.stock)||a.name.localeCompare(b.name));
+      const low=valid.filter(r=>signedStock(r.stock)<=amount(r.minStock)).sort((a,b)=>signedStock(a.stock)-signedStock(b.stock)||a.name.localeCompare(b.name));
       const missing=rows.length-valid.length;
-      const examples=low.slice(0,5).map(r=>`${label(r.name)}: ${count(r.stock)}`).join('; ');
+      const examples=low.slice(0,5).map(r=>`${label(r.name)}: ${signedStock(r.stock)}`).join('; ');
       return reply(`${low.length} productos con stock bajo${examples?': '+examples:''}.${missing?` Hay ${missing} sin stock o mínimo confirmado.`:''}`,{count:low.length,unverified_count:missing});
     }
     if (intent==='sales_today') {

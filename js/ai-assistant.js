@@ -1309,7 +1309,7 @@
     return renderResponse(entry.response||{title:'Respuesta',body:'Sin contenido.'},entry);
   }
   function welcomeHtml(){
-    return '<div class="nvAiChatWelcomeV131"><strong>¿En qué te ayudo?</strong><p>Pregúntame por tus ventas, tu inventario o tus pedidos.</p></div>';
+    return `<div class="nvAiChatWelcomeV131"><strong>¿En qué te ayudo?</strong><p>Consulta tu negocio o prepara un cambio para revisar.</p><div class="nvAiStartCardsV131" role="group" aria-label="Consultas del negocio"><button type="button" data-ai-q="¿Cuántas ventas se registraron hoy?"><b>Ventas de hoy</b><span>Cantidad y total registrado</span></button><button type="button" data-ai-q="¿Qué productos tienen stock bajo?"><b>Stock bajo</b><span>Saldo después de compromisos</span></button><button type="button" data-ai-q="¿Cuántos pedidos mayoristas están por entregar?"><b>Pedidos por entregar</b><span>Mayoristas pendientes</span></button></div></div>`;
   }
   function thinkingHtml(){
     return `<article class="nvAiMessage assistant nvAiThinking"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><span class="nvAiTyping"><i></i><i></i><i></i></span><small>${engineState.mode==='external'?'Consultando el motor IA…':'Calculando con los datos locales…'}</small></div></article>`;
