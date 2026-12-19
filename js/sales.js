@@ -77,15 +77,17 @@ function paymentIconV8211(type){
 function openPaymentMethodSelectorV826(options = {}) {
   const total = roundBs(Math.max(0, Number(options.total || 0)));
   const clientName = String(options.clientName || 'Cliente');
-  const qrUrl = String(options.qrUrl || paymentQrSourceV826());
+  const qrUrl = String(options.qrUrl || paymentQrSourceV826()).trim();
   const initial = options.initial || null;
   const reference = String(initial?.reference || `NV-PAY-${Date.now().toString(36).toUpperCase()}`);
   const gateway = window.NVBankPaymentAdapterV826 || null;
+  const qrAvailable = Boolean(qrUrl || typeof gateway?.createIntent === 'function');
   let gatewayIntent = null;
   let gatewayUnsubscribe = null;
   let qrVerified = initial?.verificationStatus === 'verified';
   let qrVerificationMode = initial?.verificationMode || '';
   let selected = String(initial?.method || 'cash');
+  if (selected === 'qr' && !qrAvailable) selected = 'cash';
 
   return new Promise(resolve => {
     const modal = openSheet(`
@@ -93,7 +95,7 @@ function openPaymentMethodSelectorV826(options = {}) {
       <div class="nv826PaymentIntro"><span><small>Cliente</small><strong>${escapeHtml(clientName)}</strong></span><span><small>Total</small><b>${fmtMoney(total)}</b></span></div>
       <div class="nv826PaymentChoices nv8211PaymentChoices" role="radiogroup" aria-label="Forma de pago">
         <button type="button" data-pay-method="cash"><span class="nv8211PayIcon cash">${paymentIconV8211('cash')}</span><b>Efectivo</b></button>
-        <button type="button" data-pay-method="qr"><span class="nv8211PayIcon qr">${paymentIconV8211('qr')}</span><b>QR</b></button>
+        <button type="button" data-pay-method="qr" ${qrAvailable ? '' : 'disabled'}><span class="nv8211PayIcon qr">${paymentIconV8211('qr')}</span><b>${qrAvailable ? 'QR' : 'QR no disponible'}</b></button>
         <button type="button" data-pay-method="credit"><span class="nv8211PayIcon credit">${paymentIconV8211('credit')}</span><b>Crédito</b></button>
       </div>
       <section id="nv826CashPanel" class="nv826PaymentPanel">
@@ -104,11 +106,11 @@ function openPaymentMethodSelectorV826(options = {}) {
       </section>
       <section id="nv826QrPanel" class="nv826PaymentPanel hidden">
         <div class="nv826QrStage ${qrUrl ? '' : 'missing'}">
-          ${qrUrl ? `<img src="${escapeHtml(qrUrl)}" alt="QR de pago" loading="eager" decoding="async">` : '<div class="nv826QrMissing">QR no configurado</div>'}
-          <div><strong id="nv826QrStatus">${qrVerified ? 'Pago verificado' : (gateway ? 'Preparando verificación…' : 'Verificación manual disponible')}</strong><small id="nv826QrDetail">${gateway ? 'La aplicación esperará la respuesta del proveedor.' : 'Aún no existe una API bancaria conectada. Confirma únicamente después de comprobar el ingreso.'}</small><code>${escapeHtml(reference)}</code></div>
+          ${qrUrl ? `<img src="${escapeHtml(qrUrl)}" alt="QR de pago" loading="eager" decoding="async">` : '<div class="nv826QrMissing">Sin QR cargado</div>'}
+          <div><strong id="nv826QrStatus">${qrVerified ? 'Pago confirmado' : (gateway ? 'Esperando pago' : '')}</strong><small id="nv826QrDetail"></small></div>
         </div>
-        <label class="form-check nv826ManualConfirm"><input class="form-check-input" type="checkbox" id="nv826QrManual" ${qrVerified ? 'checked' : ''}><span class="form-check-label">Confirmé el ingreso en la cuenta autorizada</span></label>
-        <button type="button" class="btn outline block nv11QrLater" id="nv11QrLater">⏳ Aún no me llega: dejar como saldo por cobrar</button>
+        ${qrUrl ? `<label class="form-check nv826ManualConfirm"><input class="form-check-input" type="checkbox" id="nv826QrManual" ${qrVerified ? 'checked' : ''}><span class="form-check-label">Verifiqué el abono</span></label>` : ''}
+        <button type="button" class="btn outline block nv11QrLater" id="nv11QrLater">Dejar por cobrar</button>
       </section>
       <section id="nv826CreditPanel" class="nv826PaymentPanel hidden">
         <div class="field"><label>Pago inicial opcional</label><input id="nv826CreditInitial" type="number" inputmode="decimal" min="0" max="${total}" step="0.01" value="${initial?.method === 'credit' ? Number(initial.amountPaid || 0) : 0}"></div>
@@ -137,6 +139,7 @@ function openPaymentMethodSelectorV826(options = {}) {
       overlay.addEventListener('click', event => { if (event.target === overlay) closeAll(); }, true);
 
       const choose = method => {
+        if (method === 'qr' && !qrAvailable) return;
         selected = method;
         buttons.forEach(button => button.classList.toggle('active', button.dataset.payMethod === method));
         Object.entries(panels).forEach(([name, panel]) => panel.classList.toggle('hidden', name !== method));
@@ -163,13 +166,13 @@ function openPaymentMethodSelectorV826(options = {}) {
         qrVerificationMode = provider === 'manual' ? 'manual' : 'automatic';
         const checkbox = overlay.querySelector('#nv826QrManual');
         if (checkbox) checkbox.checked = true;
-        if (status) status.textContent = provider === 'manual' ? 'Ingreso confirmado manualmente' : 'Pago confirmado en tiempo real';
-        if (detail) detail.textContent = provider === 'manual' ? 'La venta puede continuar bajo responsabilidad del usuario que confirmó.' : `Confirmado por ${provider}.`;
+        if (status) status.textContent = 'Pago confirmado';
+        if (detail) detail.textContent = '';
         gatewayIntent = Object.assign({}, gatewayIntent || {}, { provider, reference: providerReference, status: 'verified' });
       };
       overlay.querySelector('#nv826QrManual')?.addEventListener('change', event => {
         if (event.target.checked) markVerified('manual', reference);
-        else { qrVerified = false; qrVerificationMode = ''; if (status) status.textContent = gateway ? 'Esperando confirmación…' : 'Verificación manual disponible'; }
+        else { qrVerified = false; qrVerificationMode = ''; if (status) status.textContent = gateway ? 'Esperando confirmación…' : ''; }
       });
 
       if (gateway && typeof gateway.createIntent === 'function') {
@@ -209,8 +212,8 @@ function openPaymentMethodSelectorV826(options = {}) {
           const pending = roundBs(Math.max(0, total - amountPaid));
           choice = { method: 'credit', amountPaid, paymentStatus: pending > .009 ? (amountPaid > 0 ? 'partial' : 'pending') : 'paid', pendingReason: overlay.querySelector('#nv826CreditReason').value.trim() || 'Venta a crédito', verificationStatus: 'not_required' };
         } else {
-          if (!qrUrl && !qrVerified) { validation.textContent = 'No hay QR configurado en tu perfil. Si ya te llegó el pago, marca "Confirmé el ingreso"; si no, usa "Aún no me llega".'; return; }
-          if (!qrVerified) { validation.textContent = 'El pago QR todavía no está confirmado. Espera la respuesta bancaria o confirma manualmente después de verificar el ingreso.'; return; }
+          if (!qrAvailable) { validation.textContent = 'QR no disponible. Elige otro método.'; return; }
+          if (!qrVerified) { validation.textContent = qrUrl ? 'Verifica el abono antes de continuar.' : 'Pago pendiente de confirmación.'; return; }
           choice = { method: 'qr', amountPaid: total, paymentStatus: 'paid', pendingReason: '', verificationStatus: 'verified', verificationMode: qrVerificationMode || 'manual', provider: gatewayIntent?.provider || (qrVerificationMode === 'automatic' ? 'API bancaria' : 'manual'), reference: gatewayIntent?.reference || reference, confirmedAt: Date.now() };
         }
         finish(choice);
