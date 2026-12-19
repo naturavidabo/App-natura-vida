@@ -3305,26 +3305,8 @@ body.nv10 #mainArea:has(#catalogGrid){padding-bottom:200px}
 
 
 /* V12.1 — lenguaje visual unificado, prioridad móvil y controles en contexto. */
-body.nv10{--nv121-ink:#193b30;--nv121-muted:#53685d;--nv121-green:#076b46;--nv121-line:#dce7df;--nv121-bg:#f5f8f5}
-body.nv10 #app{background:var(--nv121-bg)}
+body.nv10{--nv121-ink:var(--nv10-ink);--nv121-muted:var(--nv10-muted)}
 body.nv10 #mainArea{padding-bottom:calc(100px + env(safe-area-inset-bottom,0px));}
-body.nv10 .nv771BrandShell{background:#064b35;box-shadow:none;border-radius:18px;min-height:64px}
-body.nv10 .nv771BrandCopy .bizname{font-size:15px;letter-spacing:.02em}
-body.nv10 .nv771BrandCopy .bizsub{font-size:11px}
-body.nv10 nav.bottom{background:#fff!important;border:1px solid var(--nv121-line);box-shadow:0 5px 24px #143c2720!important;bottom:max(8px,env(safe-area-inset-bottom));min-height:68px;border-radius:20px;gap:2px}
-body.nv10 nav.bottom button:not(.active){color:#53685d}
-body.nv10 nav.bottom button.active{background:#e4f2e9;color:#075438;box-shadow:none}
-body.nv10 nav.bottom button .tx{font-size:11px;font-weight:700}
-body.nv10 nav.bottom button.active:after{background:#08764b}
-body.nv10 .v802ExecutiveHero{background:#064b35;border-radius:20px;box-shadow:none;padding:18px 17px}
-body.nv10 .v802ExecutiveHero h1{font-size:clamp(1.35rem,5.8vw,1.9rem)}
-body.nv10 .v802ExecutiveHero p{font-size:.83rem}
-body.nv10 .v802ExecutiveHero .v802HeroRing,body.nv10 .v802ExecutiveHero .v7HeroGlow{display:none}
-body.nv10 .v802KpiCard{background:#fff!important;border:1px solid var(--nv121-line)!important;box-shadow:none!important;min-height:92px;padding:11px;grid-template-columns:34px minmax(0,1fr);gap:8px}
-body.nv10 .v802KpiIcon{width:34px;height:34px;border-radius:10px}
-body.nv10 .v802KpiCard>div>span{font-size:.70rem;letter-spacing:0;text-transform:none;color:#53685d}
-body.nv10 .v802KpiCard>div>strong{font-size:clamp(1.05rem,4.7vw,1.5rem);overflow-wrap:anywhere;color:#193b30}
-body.nv10 .v802KpiCard>div>small{font-size:.66rem;color:#53685d}
 body.nv10 .nv121SectionHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:14px 0 9px}
 body.nv10 .nv121SectionHead h2{margin:0;color:var(--nv121-ink);font-size:16px;letter-spacing:-.02em}
 body.nv10 .nv121SectionHead>span{font-size:11px;color:var(--nv121-muted)}
@@ -3333,12 +3315,6 @@ body.nv10 .nv121SectionHead>span{font-size:11px;color:var(--nv121-muted)}
 .nv121QuickGrid button:last-child{background:#e7f3eb;border-color:#c6dfce}
 .nv121QuickGrid button strong{font-size:11px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .nv121QuickGrid svg{width:23px;height:23px;fill:currentColor}.nv121Spark{font-size:23px;line-height:23px}
-body.nv10 .v770CategoryCard.v802CategoryCard{grid-template-columns:52px minmax(0,1fr) 28px!important;min-height:90px!important;gap:12px!important;padding:12px!important;box-shadow:none!important;background:#fff!important}
-body.nv10 .v802CategoryArt{width:52px;height:56px;min-width:52px;border-radius:12px}
-body.nv10 .v802CategoryArt svg{width:47px!important;height:52px!important}
-body.nv10 .v802CategoryCopy strong{font-size:1rem!important;overflow-wrap:anywhere!important}
-body.nv10 .v802CategoryCopy small{font-size:.75rem!important;line-height:1.35!important;overflow-wrap:anywhere!important}
-body.nv10 .v802CategoryCopy u{display:none}
 body.nv10 .v770ActionMain{min-height:58px;text-align:left}
 body.nv10 .v770Favorite{min-width:44px;min-height:44px}
 body.nv10 .v2ProductCard .invPhoto img,body.nv10 .catalogPhoto img{object-fit:contain!important;background:#f4f7f3;padding:5px}
@@ -3347,7 +3323,6 @@ body.nv10 .v2ProductCard .invName{font-size:15px;overflow-wrap:anywhere}
 body.nv10 .v2ProductCard .invActions{align-items:flex-start;gap:6px;padding:8px}
 body.nv10 .v2ProductCard .invActions .editBtn{color:#fff;background:#076b46;border-radius:10px;min-height:44px;flex:1}
 .nv121ProductMore{flex:1;min-width:0;text-align:center;position:relative}.nv121ProductMore summary{display:grid;place-items:center;min-height:44px;border:1px solid #dce7df;background:#fff;color:#345649;border-radius:10px;cursor:pointer;list-style:none;font-size:13px;font-weight:700}.nv121ProductMore summary::-webkit-details-marker{display:none}.nv121ProductMore[open] .delBtn{display:block;width:100%;min-height:44px;border:1px solid #f0c9c5;border-radius:8px;margin-top:5px;color:#9d2921!important;background:#fff5f3;white-space:normal;overflow-wrap:anywhere}
-body.nv10 .v770SalesTools button{min-height:64px;background:#fff!important;box-shadow:none!important;border:1px solid var(--nv121-line)!important}
 body.nv10 .v770SalesTools button strong{font-size:12px}
 body.nv10 .v770SalesTools button small{font-size:10px;color:#53685d}
 body.nv10 .qtyPlus,body.nv10 .qtyMinus,body.nv10 .ckQtyV11 button{min-width:44px;min-height:44px}
@@ -3358,22 +3333,15 @@ body.nv10 .field input:not([type=checkbox]):not([type=radio]),body.nv10 .field s
 body.nv10 button:focus-visible,body.nv10 summary:focus-visible,body.nv10 input:focus-visible,body.nv10 select:focus-visible,body.nv10 textarea:focus-visible{outline:2px solid #137a59;outline-offset:2px}
 body.nv10 button:disabled{cursor:not-allowed;opacity:.55}
 body.nv10 .sheet{padding-bottom:calc(22px + env(safe-area-inset-bottom,0px))}
-.nv121HubHero{background:#064b35;color:white;border-radius:20px;padding:21px 18px}.nv121Overline{font-size:10px;letter-spacing:.12em;font-weight:700;color:#c1dfca}.nv121HubHero h1{font-size:27px;margin:8px 0;line-height:1.1}.nv121HubHero p{font-size:14px;line-height:1.5;color:#e2f1e7;margin:0 0 13px}.nv121State{display:inline-block;color:#154531;background:#e6f4e9;padding:7px 10px;border-radius:8px;font-size:11px;font-weight:700}
+.nv121HubHero{background:linear-gradient(128deg,#05402d 0%,#08754a 60%,#16a660 100%);color:white;border-radius:20px;padding:21px 18px}.nv121Overline{font-size:10px;letter-spacing:.12em;font-weight:700;color:#c1dfca}.nv121HubHero h1{font-size:27px;margin:8px 0;line-height:1.1}.nv121HubHero p{font-size:14px;line-height:1.5;color:#e2f1e7;margin:0 0 13px}.nv121State{display:inline-block;color:#154531;background:#e6f4e9;padding:7px 10px;border-radius:8px;font-size:11px;font-weight:700}
 .nv121HubCard{display:grid;grid-template-columns:42px minmax(0,1fr);gap:9px 12px;align-items:start;background:#fff;border:1px solid #dce7df;padding:14px;border-radius:16px;margin:0 0 9px}.nv121HubIcon{display:grid;place-items:center;background:#e5f3e8;color:#09613f;width:42px;height:42px;border-radius:12px;font-size:23px}.nv121HubCard h3{margin:0 0 4px;font-size:15px;color:#193b30}.nv121HubCard p{font-size:13px;line-height:1.5;color:#53685d;margin:0}.nv121HubCard button,.nv121HubCard>small{grid-column:1/-1}.nv121HubCard>small{color:#53685d}.nv121ConnectorList{border:1px solid #dce7df;border-radius:15px;background:#fff;overflow:hidden}.nv121ConnectorList details+details{border-top:1px solid #e5ebe6}.nv121ConnectorList summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;min-height:52px;padding:12px;list-style:none;cursor:pointer;font-size:13px;color:#193b30}.nv121ConnectorList summary::after{content:'+';color:#53685d}.nv121ConnectorList details[open] summary::after{content:'−'}.nv121ConnectorList summary>span{margin-left:auto;color:#53685d;font-size:11px}.nv121ConnectorList p{margin:0;padding:0 12px 14px;font-size:13px;line-height:1.5;color:#53685d}
 .nv121Dialog{width:min(94vw,560px);max-height:calc(90dvh - env(safe-area-inset-bottom,0px));border:1px solid #dce7df;border-radius:20px;padding:18px;overflow:auto;color:#193b30;background:#fff;box-shadow:0 16px 60px #102f2530}.nv121Dialog::backdrop{background:#0b251d99}.nv121DialogHead{display:flex;align-items:center;justify-content:space-between;gap:12px}.nv121Dialog h2{font-size:19px;margin:0}.nv121Dialog p{font-size:14px;line-height:1.5;overflow-wrap:anywhere}.nv121Dialog h3{font-size:15px;margin:20px 0 10px}.nv121Dialog input{width:100%;padding:12px;border:1px solid #dce7df;border-radius:12px;font-size:16px;margin:8px 0}.nv121Examples{display:flex;gap:8px;flex-wrap:wrap}.nv121Examples .btn{flex:1}.nv121Dialog #nv12Prepare{width:100%}.nv121Dialog #nv12CommandStatus{background:#f2f7f3;padding:10px;border-radius:10px;color:#345649}.nv121Dialog #nv12CommandStatus:empty{display:none}.nv121Dialog #nv12Draft:not(:empty){background:#f5f8f5;border:1px solid #dce7df;padding:12px;border-radius:12px}.nv121Dialog #nv12Draft p{font-weight:700;margin:0 0 10px}.nv121Dialog #nv12Draft button{width:100%;margin:4px 0}.nv121Dialog #nv12Cancel{background:#fff;color:#345649;border:1px solid #dce7df;box-shadow:none}.nv121Dialog article button{margin:4px 6px 4px 0}
-@media(max-width:360px){.nv121QuickGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.nv121QuickGrid button{min-height:60px}.nv121QuickGrid button strong{font-size:12px}body.nv10 .v802KpiCard{grid-template-columns:minmax(0,1fr)}body.nv10 nav.bottom button .tx{font-size:10px}}
+@media(max-width:360px){.nv121QuickGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.nv121QuickGrid button{min-height:60px}.nv121QuickGrid button strong{font-size:12px}}
 @media(prefers-reduced-motion:reduce){body.nv10 *,body.nv10 *::before,body.nv10 *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
-/* Prioridad explícita sobre reglas históricas de navegación. */
-body.nv10 nav.bottom button:not(.active){color:#53685d!important}
-body.nv10 nav.bottom button.active{color:#075438!important;background:#e4f2e9!important;box-shadow:none!important;transform:none!important}
-body.nv10 nav.bottom button .tx{font-size:11px!important}
-body.nv10 nav.bottom{border:1px solid #dce7df!important;border-radius:20px!important}
 body.nv10 #cloudStatusBadge.nv807ConnectionCapsule{max-width:none;min-width:0;letter-spacing:0}
 body.nv10 #cloudStatusBadge.nv807ConnectionCapsule b{font-family:Inter,system-ui,sans-serif;overflow:visible;text-overflow:clip;font-size:10px}
-@media(max-width:360px){body.nv10 nav.bottom button .tx{font-size:10px!important}}
+@media(max-width:360px){.nv121QuickGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.nv121QuickGrid button{min-height:60px}.nv121QuickGrid button strong{font-size:12px}}
 body.nv10 #cloudStatusBadge.nv807ConnectionCapsule b::after{content:none!important}
-body.nv10 nav.bottom::before{display:none}
-body.nv10 nav.bottom button.active .ic{background:none;box-shadow:none}
 /* V12.2 radar operativo: tarjetas legibles y consultas táctiles. */
 .nv122Metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}.nv122Metrics>div{display:flex;flex-direction:column;gap:4px;background:#edf6ee;border:1px solid #d8e7db;border-radius:12px;padding:12px;min-width:0;color:#174431}.nv122Metrics strong{font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}.nv122Metrics span{font-size:12px;overflow-wrap:anywhere}#nv122Workspace input{width:100%;margin:6px 0;min-height:44px}#nv122Workspace section p{overflow-wrap:anywhere}#nv122Workspace h3{font-size:16px;margin-top:18px}
 /* V12.3: flujo comercial omnicanal */

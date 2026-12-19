@@ -59,7 +59,7 @@
     $('#bizName').textContent = name;
     $('#bizLogo').innerHTML = `<span class="nv771LogoHalo"></span><img src="${headerLogo}" alt="${escapeHtml(name)}">`;
     const subtitle = document.querySelector('header.top .bizsub');
-    if (subtitle) subtitle.textContent = 'Gestión comercial';
+    if (subtitle) subtitle.textContent = 'Te cuida por dentro y por fuera';
 
     const avatarBox = $('#topProfileAvatarV771');
     const avatarUrl = String(AppState.session?.avatar_url || AppState.session?.avatarUrl || AppState.session?.photo_url || AppState.session?.photoUrl || '').trim();
