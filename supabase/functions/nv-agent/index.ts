@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.111.0';
-import { parseCommand, proposal } from './commands.mjs';
+import { commandGuidance, parseCommand, proposal } from './commands.mjs';
 import { uuid, orderData, publicCatalog, signatureOK, sameOrderIntent, boundedBody } from './core.mjs';
 const env=(k)=>Deno.env.get(k)||'';
 const enabled=(k)=>env(k)==='true';
@@ -101,13 +101,16 @@ Deno.serve(async req=>{
   }
   if(body.action==='overview'){const [products,inbox,diagnostics,audit]=await Promise.all([catalog(sb),checked(sb.from('nv12_inbox').select('id,channel,kind,status,data,created_at').order('created_at',{ascending:false}).limit(30)),checked(sb.from('nv12_diagnostics').select('kind,component,created_at').order('created_at',{ascending:false}).limit(50)),checked(sb.from('nv12_audit').select('actor,action,detail,created_at').order('created_at',{ascending:false}).limit(20))]);return reply(200,{products,inbox,diagnostics,audit});}
   if(body.action==='propose_command'||body.action==='propose_price'){
-   const cmd=parseCommand(body.question);return reply(200,proposal(cmd,cmd?await commandCatalog(sb):[],typeof body.selected_id==='string'?body.selected_id:null));
+   const cmd=parseCommand(body.question);
+   if(!cmd)return reply(200,{question:commandGuidance(body.question)});
+   return reply(200,{...proposal(cmd,await commandCatalog(sb),typeof body.selected_id==='string'?body.selected_id:null),can_apply:enabled('NV12_WRITES_ENABLED')});
   }
   if(body.action==='apply_command'||body.action==='set_public_price'){
    const kind=body.action==='set_public_price'?'price':body.kind;
    const before=body.action==='set_public_price'?body.expected_price:body.before;
    const after=body.action==='set_public_price'?body.new_price:body.after;
-   if(!enabled('NV12_WRITES_ENABLED')||body.confirmed!==true||!uuid(body.request_id)||typeof body.product_id!=='string'||!['price','stock'].includes(kind)||typeof before!=='number'||typeof after!=='number'||!Number.isFinite(before)||!Number.isFinite(after)||before<0||after<=0)return reply(400,{error:'Operación no habilitada o inválida'});
+   if(!enabled('NV12_WRITES_ENABLED'))return reply(400,{code:'WRITES_DISABLED',error:'Los cambios por asistente están en pausa.'});
+   if(body.confirmed!==true||!uuid(body.request_id)||typeof body.product_id!=='string'||!['price','stock'].includes(kind)||typeof before!=='number'||typeof after!=='number'||!Number.isFinite(before)||!Number.isFinite(after)||before<0||after<=0)return reply(400,{error:'Operación no habilitada o inválida'});
    if(kind==='stock'&&(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||!Number.isSafeInteger(body.delta)||body.delta<=0||after-before!==body.delta))return reply(400,{error:'Ingreso de stock inválido'});
    const {data,error}=await sb.rpc('nv12_apply_command',{p_actor:actor,p_request:body.request_id,p_product:body.product_id,p_kind:kind,p_expected:before,p_after:after});
    if(error){if(error.code==='P0001')return reply(409,{error:'El valor cambió, el producto no está disponible o la solicitud no coincide. Consulta el estado antes de generar otra orden.'});throw Error('DB_ERROR');}
