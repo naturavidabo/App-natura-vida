@@ -148,12 +148,12 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(330)
     page.locator('#nvAiInput').fill('¿Cuántas ventas tengo esta semana?')
     page.locator('#nvAiSend').click()
-    page.locator('#nvAiFeed').get_by_text('Respaldo local',exact=True).wait_for()
+    page.locator('#nvAiFeed').get_by_text('Ventas sin verificar',exact=True).wait_for()
     assert page.locator('#nvAiChatEngineV131').inner_text()=='Motor no disponible'
     page.evaluate('window.healthStatus="healthy";window.__nvAiV840.checkEngine(true)')
     assert page.locator('#nvAiChatEngineV131').inner_text()=='Motor por verificar'
     page.wait_for_timeout(330)
-    page.locator('#nvAiInput').fill('¿Cuántas ventas tengo este mes?')
+    page.locator('#nvAiInput').fill('¿Cómo mejoro mi negocio este mes?')
     page.locator('#nvAiSend').click()
     page.get_by_text('Respuesta simulada de prueba',exact=True).wait_for()
     assert page.locator('#nvAiChatEngineV131').inner_text()=='Motor conectado'

@@ -1321,9 +1321,10 @@
     if(!banner.hidden)banner.textContent=count===1?'1 mensaje sin leer · Abrir buzón':count+' mensajes sin leer · Abrir buzón';
   }
   window.addEventListener('nv:inbox-unread',paintAssistantInboxV131);
+  const verifiedSalesTitleV131=period=>({today:'Ventas de hoy',yesterday:'Ventas de ayer',week:'Ventas de esta semana',month:'Ventas de este mes'})[period]||'Ventas de hoy';
   const verifiedReaderOnlyV131=()=>window.NATURA_ONLINE_CONFIG?.assistantReadOnly===true;
   function welcomeHtml(){
-    if(verifiedReaderOnlyV131())return `<div class="nvAiChatWelcomeV131"><strong>¿Qué querés consultar?</strong><p>Solo lectura. Esta versión no registra cambios.</p><div class="nvAiStartCardsV131" role="group" aria-label="Consultas de solo lectura"><button type="button" data-ai-q="Clientes"><b>Clientes</b><span>Buscar por nombre o ciudad</span></button><button type="button" data-ai-q="¿Cuántas ventas se registraron hoy?"><b>Ventas de hoy</b><span>Cantidad y total registrado</span></button><button type="button" data-ai-q="¿Cuánto falta cobrar?"><b>Por cobrar</b><span>Ventas con saldo pendiente</span></button></div></div>`;
+    if(verifiedReaderOnlyV131())return `<div class="nvAiChatWelcomeV131"><strong>¿Qué querés consultar?</strong><p>Solo lectura. Esta versión no registra cambios.</p><div class="nvAiStartCardsV131" role="group" aria-label="Consultas de solo lectura"><button type="button" data-ai-q="Clientes"><b>Clientes</b><span>Buscar por nombre o ciudad</span></button><button type="button" data-ai-q="¿Cuántas ventas se registraron hoy?"><b>Ventas de hoy</b><span>Cantidad y total registrado</span></button><button type="button" data-ai-q="¿Cuánto se vendió ayer?"><b>Ventas de ayer</b><span>Resumen del día anterior</span></button><button type="button" data-ai-q="¿Cuánto falta cobrar?"><b>Por cobrar</b><span>Ventas con saldo pendiente</span></button></div></div>`;
     return `<div class="nvAiChatWelcomeV131"><strong>¿En qué te ayudo?</strong><p>Consulta tu negocio o prepara un cambio para revisar.</p><div class="nvAiStartCardsV131" role="group" aria-label="Consultas del negocio"><button type="button" data-ai-q="¿Cuántas ventas se registraron hoy?"><b>Ventas de hoy</b><span>Cantidad y total registrado</span></button><button type="button" data-ai-q="¿Qué productos tienen stock bajo?"><b>Stock bajo</b><span>Saldo después de compromisos</span></button><button type="button" data-ai-q="¿Cuántos pedidos mayoristas están por entregar?"><b>Pedidos por entregar</b><span>Mayoristas pendientes</span></button><button type="button" data-ai-q="¿Cuánto falta cobrar?"><b>Por cobrar</b><span>Ventas con saldo pendiente</span></button></div></div>`;
   }
   function thinkingHtml(){
@@ -1428,7 +1429,7 @@
         const result=await withTimeout(window.nv131AskReadAssistant(q),8000);
         if(!adminAllowed()||userKey()!==owner||pendingRequestId!==id)return;
         const verified=result.source==='supabase'&&Number.isFinite(Date.parse(result.checked_at));
-        const headings={sales_today:'Ventas de hoy',receivables_open:'Por cobrar',client_search:'Clientes'};
+        const headings={sales_today:verifiedSalesTitleV131(result.period),receivables_open:'Por cobrar',client_search:'Clientes'};
         addEntry({role:'assistant',requestId:id,at:Date.now(),response:{title:headings[result.intent]||'Consulta de Natura',body:esc(result.answer||'No hay un resultado verificable.'),engine:verified?'supabase':'unverified',readOnlyQuery:true,clientMatches:verified&&result.intent==='client_search'&&Array.isArray(result.client_matches)?result.client_matches.slice(0,12):[]}});
       }catch(_){
         if(adminAllowed()&&userKey()===owner&&pendingRequestId===id)addEntry({role:'assistant',requestId:id,at:Date.now(),response:{title:'Consulta no verificada',body:'No pude leer los datos actuales. No tomé ninguna acción.',engine:'unverified'}});
@@ -1493,7 +1494,8 @@
       const lookup=q.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^[¿¡]+/,'').trim();
       const clientLookup=/^(?:clientes?|clientas?|(?:(?:quiero (?:buscar|encontrar)|busca(?:r|me)?)\s+))/.test(lookup)
         ||/^(?:muestra(?:me)?|lista|dame)\b.*\b(?:clientes?|clientas?)\b/.test(lookup);
-      const deterministic=!clientLookup&&mode==='operate'?directorOperationalResponseV830(q):null;
+      const periodSales=/\b(?:ventas?|vendi|vendimos|vendio)\b/.test(lookup)&&/\b(?:hoy|ayer|esta semana|este mes)\b/.test(lookup);
+      const deterministic=!clientLookup&&!periodSales&&mode==='operate'?directorOperationalResponseV830(q):null;
       let live=null, attemptedLive=false;
       if(!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
         try{live=await withTimeout(window.nv12AskBusinessV131(q),6000);}
@@ -1501,9 +1503,11 @@
       }
       if(live&&live.intent!=='unsupported'&&typeof live.answer==='string'){
         const verified=live.source==='supabase'&&typeof live.checked_at==='string'&&Number.isFinite(Date.parse(live.checked_at));
-        const titles={sales_today:'Ventas de hoy',low_stock:'Stock bajo',product_stock:'Stock por producto',wholesale_pending:'Pedidos por entregar',receivables_open:'Por cobrar',client_search:'Clientes',clarify:'Necesito un detalle'};
+        const titles={sales_today:verifiedSalesTitleV131(live.period),low_stock:'Stock bajo',product_stock:'Stock por producto',wholesale_pending:'Pedidos por entregar',receivables_open:'Por cobrar',client_search:'Clientes',clarify:'Necesito un detalle'};
         const checked=verified?new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(live.checked_at)):'';
         response={title:titles[live.intent]||'Consulta del negocio',body:esc(live.answer),clientMatches:verified&&live.intent==='client_search'&&Array.isArray(live.client_matches)?live.client_matches.slice(0,12):[],engine:verified?'supabase':live.intent==='clarify'?'local':'unverified',readOnlyQuery:true,diagnostic:verified?'Consultado en Supabase a las '+checked+' (hora de Bolivia).':'',suggestions:(Array.isArray(live.matches)?live.matches:[]).slice(0,6).filter(x=>x&&x.name).map(x=>'Stock de '+(x.sku?'SKU '+x.sku:x.name))};
+      } else if(periodSales&&!options.localOnly){
+        response={title:'Ventas sin verificar',body:'No pude comprobar las ventas de ese periodo en Supabase. No voy a sustituir el dato por un cálculo local.',engine:'unverified',readOnlyQuery:true};
       } else if(clientLookup){
         response={title:'No pude verificar la búsqueda',body:'No tengo un resultado confirmado de Clientes. Prueba con «Busca cliente» y el nombre, o abre el directorio.',engine:'unverified',readOnlyQuery:true,action:{tab:'clientes',label:'Abrir Clientes'}};
       } else if(deterministic){

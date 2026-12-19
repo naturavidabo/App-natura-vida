@@ -31,9 +31,9 @@ export function readAssistantAdapter(reader){
   },
   async salesToday({from,to}){
    const rows=await allBusinessRows((a,b)=>reader.from('sales')
-     .select('id,total,voided:payload->voided,payment_status:payload->>paymentStatus',{count:'exact'})
+     .select('id,total,voided:payload->voided,deleted:payload->deletedAt,payment_status:payload->>paymentStatus',{count:'exact'})
      .gte('created_at',from).lt('created_at',to).order('id').range(a,b));
-   return snapshot(rows.map(p=>({id:p.id,total:p.total,status:p.voided===true||p.voided==='true'||p.payment_status==='voided'?'voided':'recorded'})));
+   return snapshot(rows.map(p=>({id:p.id,total:p.total,status:(p.deleted!=null&&p.deleted!==false&&p.deleted!==0&&p.deleted!=='0'&&p.deleted!=='')||p.voided===true||p.voided==='true'||p.payment_status==='voided'?'voided':'recorded'})));
   },
  };
 }

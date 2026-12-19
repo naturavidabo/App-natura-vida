@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {answerBusinessQuery as ask,boliviaDayBounds,parseBusinessQuery} from '../supabase/functions/nv-agent/business-query.mjs';
+import {answerBusinessQuery as ask,boliviaDayBounds,boliviaSalesBounds,parseBusinessQuery} from '../supabase/functions/nv-agent/business-query.mjs';
 const now=new Date('2026-12-19T03:30:00Z');
 const checkedAt='2026-12-19T03:29:57Z';
 const complete=rows=>({rows,complete:true,checkedAt});
@@ -83,3 +83,17 @@ for(const phrase of ['buscar Juan','Buscá Juan','Busca cliente Juan','Buscar el
 }
 assert.notEqual(parseBusinessQuery('buscar productos')?.intent,'client_search');
 console.log('Búsqueda breve: cinco variantes abren la misma ficha con el alias visible.');
+const monday=new Date('2027-02-01T04:00:00Z');
+assert.deepEqual(boliviaSalesBounds(monday,'yesterday'),{from:'2027-01-31T04:00:00.000Z',to:'2027-02-01T04:00:00.000Z'});
+assert.equal(boliviaSalesBounds(new Date('2027-02-01T03:59:00Z'),'month').from,'2027-01-01T04:00:00.000Z');
+assert.equal(boliviaSalesBounds(monday,'week').from,'2027-02-01T04:00:00.000Z');
+assert.equal(boliviaSalesBounds(new Date('2027-02-07T22:00:00Z'),'week').from,'2027-02-01T04:00:00.000Z');
+const expectedPeriods=[['¿Cuánto vendí ayer?','yesterday'],['Ventas de esta semana','week'],['¿Cuánto vendimos este mes?','month']];
+for(const [phrase,period] of expectedPeriods){
+ const out=await ask(phrase,{salesToday:async b=>{assert.deepEqual(b,boliviaSalesBounds(now,period));return complete([{id:'kept',total:'150.00',status:'recorded'},{id:'discard',total:'60.00',status:'voided'}]);}},{now});
+ assert.equal(out.period,period);assert.equal(out.total_bob,150);assert.equal(out.count,1);assert.match(out.answer,/No equivale a lo cobrado/);
+}
+assert.equal(parseBusinessQuery('Ventas de hoy y ayer').intent,'clarify');
+assert.equal(parseBusinessQuery('Ventas de Juan ayer').intent,'clarify');
+assert.notEqual(parseBusinessQuery('Cuánto cobré ayer')?.intent,'sales_today');
+console.log('Periodos: ayer, semana y mes, límites de Bolivia, mezcla y ventas anuladas.');

@@ -8,7 +8,7 @@ let handler, calls=[], writeCount=0, scopedCount=0, badRead=false;
 const env={SUPABASE_URL:'https://test.invalid',SUPABASE_ANON_KEY:'test-public',SUPABASE_SERVICE_ROLE_KEY:'test-service',NV12_ENABLED:'true',NV12_ALLOWED_ORIGINS:'https://preview.invalid',NV12_WRITES_ENABLED:'true'};
 const tables={
  products:[{id:'p100',name:'Aceite de coco 100 ml',sku:'PRUEBA-100',stock:0,status:'active'}],
- sales:[{id:'s1',total:'52.50',voided:false,payment_status:'paid'},{id:'s2',total:'130',voided:true}],
+ sales:[{id:'s1',total:'52.50',voided:false,payment_status:'paid'},{id:'s2',total:'130',voided:true},{id:'s3',total:'900',deleted:1234}],
  nvwh_orders:[{id:'o1',status:'pending'},{id:'o2',status:'pending'}],
  app_records:[{threshold:'5'}],
 };

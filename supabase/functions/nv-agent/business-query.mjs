@@ -9,7 +9,15 @@ export function parseBusinessQuery(text) {
   if (!q || q.length>300 || /\b(?:agrega|agregar|sube|subele|aumenta|aumentar|modifica|cambia|anula|borra|elimina|ajusta|fija|descuenta|registra)\b/.test(q)) return null;
   const matches=[];
   if (/\b(?:stock bajo|stock critico|productos por agotarse|quedan pocas unidades|alertas de inventario)\b/.test(q)) matches.push({intent:'low_stock'});
-  if (/\b(?:ventas? (?:de )?hoy|cuanto (?:se vendio|vendimos|vendi) hoy)\b/.test(q)) matches.push({intent:'sales_today'});
+  if (/\b(?:ventas?\b|vendi\b|vendimos\b|vendio\b)/.test(q)){
+    const periodHits=[['today',/\bhoy\b/],['yesterday',/\bayer\b/],['week',/\besta semana\b/],['month',/\beste mes\b/]].filter(([,pattern])=>pattern.test(q));
+    if(periodHits.length>1)return {intent:'clarify',answer:'Indica un solo periodo: hoy, ayer, esta semana o este mes.'};
+    if(periodHits.length){
+      const exact=/^(?:(?:(?:muestrame|muestra|consulta|dame|revisa) )?(?:(?:las|mis) )?ventas?(?: registradas?)?(?: de)?|cuantas? ventas? (?:se registraron|tengo|hubo|hicimos|hice)|cuanto (?:se vendio|vendimos|vendi))(?: en)? (?:hoy|ayer|esta semana|este mes)$/.test(q);
+      if(!exact)return {intent:'clarify',answer:'Puedo consultar el total de ventas registradas de hoy, ayer, esta semana o este mes. Aún no lo filtro por cliente o producto.'};
+      matches.push(periodHits[0][0]==='today'?{intent:'sales_today'}:{intent:'sales_today',period:periodHits[0][0]});
+    }
+  }
   if (/\b(?:pedido[s]? .*?(?:por entregar|pendientes?)|pedidos? por entregar)\b/.test(q)) matches.push({intent:'wholesale_pending'});
   if (/^(?:cobranzas|cuanto (?:me )?(?:falta|queda|hay)(?: por| para)? cobrar|saldo por cobrar|cuentas por cobrar|que ventas (?:siguen |estan )?pendientes de (?:pago|cobro))$/.test(q)) matches.push({intent:'receivables_open'});
   if (matches.length>1) return {intent:'clarify',answer:'Consulta un tema a la vez: stock, ventas de hoy o pedidos mayoristas por entregar.'};
@@ -35,6 +43,17 @@ export function boliviaDayBounds(now) {
   const from=Date.UTC(f('year'),f('month')-1,f('day'),4);
   return {from:new Date(from).toISOString(),to:new Date(from+86400000).toISOString()};
 }
+export function boliviaSalesBounds(now,period='today'){
+  const day=boliviaDayBounds(now), dayStart=new Date(day.from);
+  if(period==='yesterday')return {from:new Date(+dayStart-86400000).toISOString(),to:day.from};
+  if(period==='week'||period==='month'){
+    const start=new Date(dayStart);
+    if(period==='week')start.setUTCDate(start.getUTCDate()-(start.getUTCDay()+6)%7);
+    else start.setUTCDate(1);
+    return {from:start.toISOString(),to:new Date(+now+1).toISOString()};
+  }
+  return day;
+}
 const none=(intent,answer)=>({intent,answer,source:null,checked_at:null});
 const unavailable=intent=>none(intent,'No pude confirmar los datos en Supabase. No puedo decir que el resultado sea cero.');
 const amount=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
@@ -47,7 +66,7 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
   const {intent}=p;
   if (intent==='clarify') return none(intent,p.answer);
   try {
-    const result=intent==='sales_today'?await adapter.salesToday(boliviaDayBounds(now)):intent==='wholesale_pending'?await adapter.wholesalePending():intent==='receivables_open'?await adapter.receivables():intent==='client_search'?await adapter.clients({field:p.field}):await adapter.inventory();
+    const result=intent==='sales_today'?await adapter.salesToday(boliviaSalesBounds(now,p.period)):intent==='wholesale_pending'?await adapter.wholesalePending():intent==='receivables_open'?await adapter.receivables():intent==='client_search'?await adapter.clients({field:p.field}):await adapter.inventory();
     const checkedAt=Date.parse(result?.checkedAt);
     if (!result?.complete||!Array.isArray(result.rows)||!Number.isFinite(checkedAt)||checkedAt>+now+60000) return unavailable(intent);
     const rows=result.rows;
@@ -140,7 +159,8 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
       if (cents.some(n=>!Number.isSafeInteger(n)||n<0)) return unavailable(intent);
       const sum=cents.reduce((a,b)=>a+b,0);
       if (!Number.isSafeInteger(sum)) return unavailable(intent);
-      return reply(`Hoy (hora de Bolivia): ${sales.length} ventas registradas por Bs ${(sum/100).toFixed(2)}. No equivale a lo cobrado.`,{count:sales.length,total_bob:sum/100});
+      const period=p.period||'today', headline={today:'Hoy',yesterday:'Ayer',week:'Esta semana (desde el lunes)',month:'Este mes'}[period];
+      return reply(`${headline} (hora de Bolivia): ${sales.length} ventas registradas por Bs ${(sum/100).toFixed(2)}. No equivale a lo cobrado.`,{count:sales.length,total_bob:sum/100,period});
     }
     if (rows.some(r=>!['pending','delivered','cancelled'].includes(r.status))) return unavailable(intent);
     const pending=rows.filter(r=>r.status==='pending').length;
