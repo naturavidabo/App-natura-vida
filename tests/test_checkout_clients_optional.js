@@ -1,0 +1,25 @@
+'use strict';
+const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
+const src=fs.readFileSync(path.join(__dirname,'..','js/clients.js'),'utf8');
+const a=src.indexOf('function checkoutClientMatchesV131('),b=src.indexOf('window.bindClientAutocompleteV802',a);
+const qa=src.indexOf('async function findOrCreateClientQuick('),qb=src.indexOf('function openClientSelectorSheet',qa);
+assert(a>=0 && b>a && qa>=0 && qb>qa);
+const data=[{id:'exact',name:'Juan',phone:'71111111'},{id:'first',name:'Juan Pérez',phone:'72222222'},{id:'second',name:'Juan Carlos',phone:'73333333'},{id:'no',name:'María'}];
+const normalize=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const app={clients:data};const w={};const writes=[];
+function element(){const classes=new Set();return {value:'',children:[],listeners:{},attributes:{},textContent:'',classList:{toggle(k,v){if(v)classes.add(k);else classes.delete(k);},add:k=>classes.add(k),remove:k=>classes.delete(k),contains:k=>classes.has(k)},addEventListener(k,f){this.listeners[k]=f;},setAttribute(k,v){this.attributes[k]=v;},replaceChildren(){this.children=[];},append(...items){this.children.push(...items);},focus(){},click(){this.listeners.click?.({target:this});}};}
+const fn=new Function('window','document','AppState','normalizeClientMatchV802','normalizeSearch','normalizePhoneV723','buildClientRecordV723','saveClientV723',src.slice(a,b)+src.slice(qa,qb)+';return {checkoutClientMatchesV131,findOrCreateClientQuick};');
+const {checkoutClientMatchesV131,findOrCreateClientQuick}=fn(w,{createElement:element},app,normalize,normalize,x=>String(x).replace(/\D/g,''),(old,fields)=>({...old,...fields,id:old.id||'new'}),async row=>writes.push(row));
+(async()=>{
+ const input=element(),button=element(),list=element(),selected=[];
+ w.bindCheckoutClientIndicatorV131({input,button,list,onSelect:c=>selected.push(c)});
+ input.value='Juan';input.listeners.input();
+ assert.equal(button.textContent,'3'); assert.equal(list.children.length,0);assert.equal(selected.length,0); assert.equal(input.value,'Juan');
+ button.click();assert.equal(list.children.length,3);assert.equal(selected.length,0);
+ list.children[1].click();assert.equal(selected.length,1);
+ input.value='Perez';input.listeners.input();assert.equal(list.children.length,0);
+ assert.equal(checkoutClientMatchesV131('Pérez',data)[0].id,'first');
+ const fresh=await findOrCreateClientQuick('Juan','71111111','unclassified',{}, {matchExisting:false});
+ assert.equal(fresh.id,'new');assert.equal(writes.length,1);assert.equal(data[0].id,'exact');
+ console.log('Coincidencias bajo demanda, selección explícita y cliente nuevo sin fusión.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

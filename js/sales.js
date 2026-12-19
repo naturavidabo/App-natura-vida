@@ -848,7 +848,7 @@ function openCheckoutSheet() {
   const surcharges = saleItemsPreview.reduce((s, i) => s + Number(i.surchargeAmount || 0), 0);
   const draftV827 = _saleDraftV827 || {};
   const preClientV827 = (AppState.clients || []).find(c => String(c.id) === String(draftV827.clientId || '')) || null;
-  const initialClientV827 = draftV827.source==='commercial' ? {name:draftV827.name,phone:draftV827.phone} : preClientV827 || AppState.lastClient || null;
+  const initialClientV827 = draftV827.source==='commercial' ? {name:draftV827.name,phone:draftV827.phone} : preClientV827;
   const carryV11 = window._ckCarryV11 || null; window._ckCarryV11 = null;
   const editSaleV11 = (carryV11 && carryV11.edit) || window._editSaleV11 || null; window._editSaleV11 = null;
   const operation = { id: draftV827.source==='commercial' ? draftV827.saleId : uid('sale'), documentNumber: '', client: preClientV827, sale: null, submitting: false, saved: false, stage: 'payment', preferredPaymentMethod: String(draftV827.paymentMethod || '') };
@@ -859,7 +859,7 @@ function openCheckoutSheet() {
     ${(discounts || surcharges) ? `<div class="priceSummaryBox"><span>Rebajas: <b>${fmtMoney(discounts)}</b></span><span>Recargos: <b>${fmtMoney(surcharges)}</b></span></div>` : ''}
     ${window.getCommercialRulesV807 && getCommercialRulesV807().enabled ? `<div class="nv807PricePolicyHint"><strong>Reglas comerciales verificadas</strong>Los precios respetan el margen mínimo y el descuento autorizado para el rol actual.</div>` : ''}
     <div class="sectiontitle2"><span>Datos del cliente</span></div>
-    <div class="field"><label>Nombre del cliente <small>(opcional si paga todo)</small></label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="ck_clientname" autocomplete="off" placeholder="Ej: Juan Pérez" value="${initialClientV827 ? escapeHtml(initialClientV827.name || initialClientV827.businessName || '') : ''}"><button type="button" class="miniClientPick" id="pickClientV723">▾</button></div><div id="ckClientSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div><small>Escribe con normalidad. Las coincidencias aparecerán de forma compacta y solo se aplicarán al tocar “Usar”.</small></div>
+    <div class="field"><label>Nombre del cliente <small>(opcional si paga todo)</small></label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="ck_clientname" autocomplete="off" placeholder="Ej: Juan Pérez" value="${initialClientV827 ? escapeHtml(initialClientV827.name || initialClientV827.businessName || '') : ''}"><button type="button" class="miniClientPick hidden" id="pickClientV723" aria-controls="ckClientSuggestionsV802" aria-expanded="false" aria-label="Mostrar clientes que coinciden"></button></div><div id="ckClientSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
     <div class="field"><label>Número de teléfono</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="ck_clientphone" autocomplete="off" placeholder="Ej: 71234567" value="${initialClientV827 ? escapeHtml(initialClientV827.phone || initialClientV827.whatsapp || '') : ''}"><button type="button" class="waIconBtnV723" id="ckClientWaV723"><span class="waLogoV725">☎</span></button></div></div>
     ${(_saleType === 'market') ? `<button type="button" class="btn outline block" id="registerWholesaleV725">Registrar datos de mayorista</button>` : ''}
     <section class="nv771DeliveryToggle"><label><input id="ck_requiresDeliveryV771" type="checkbox"><span><strong>Requiere entrega</strong><small>Crear una entrega pendiente para planificarla en una ruta.</small></span></label><div id="ck_deliveryFieldsV771" class="hidden"><div class="field-row"><div class="field"><label>Fecha solicitada</label><input id="ck_deliveryDateV771" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Prioridad</label><select id="ck_deliveryPriorityV771"><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></div></div><div class="field"><label>Dirección de entrega</label><input id="ck_deliveryAddressV771" value="${initialClientV827 ? escapeHtml(initialClientV827.address || initialClientV827.locationLabel || '') : ''}" placeholder="Dirección, zona o referencia"></div><div class="field"><label>Observación de entrega</label><textarea id="ck_deliveryNotesV771" placeholder="Horario, persona de contacto o indicación especial"></textarea></div></div></section>
@@ -902,13 +902,29 @@ function openCheckoutSheet() {
         rebuildForBenefit = blockedBenefits < Object.keys(_cart).length;
       }
       if (rebuildForBenefit) {
-        AppState.lastClient = c;
+        window._ckCarryV11 = { edit: editSaleV11, client: c, name: c.name || c.businessName || '', phone: c.phone || '' };
         close();
         setTimeout(openCheckoutSheet, 80);
       }
     };
-    $('#pickClientV723', overlay).addEventListener('click', () => openClientSelectorSheet({ saleType: _saleType, onSelect: fillClientV723 }));
-    if (window.bindClientAutocompleteV802) bindClientAutocompleteV802({ input: $('#ck_clientname', overlay), container: $('#ckClientSuggestionsV802', overlay), preferredType: customerTypeForSaleV723(_saleType), onTyping: () => { operation.client = null; }, onSelect: fillClientV723 });
+    const nameInputV131 = $('#ck_clientname', overlay);
+    const phoneInputV131 = $('#ck_clientphone', overlay);
+    const clearClientV131 = source => {
+      const previous = operation.client;
+      operation.client = null;
+      if (!previous) return;
+      if (source === 'name' && phoneInputV131.value === (previous.phone || '')) phoneInputV131.value = '';
+      const address = $('#ck_deliveryAddressV771', overlay);
+      if (address && address.value === (previous.address || previous.locationLabel || '')) address.value = '';
+    };
+    const refreshClientIndicatorV131 = window.bindCheckoutClientIndicatorV131?.({
+      input: nameInputV131,
+      button: $('#pickClientV723', overlay),
+      list: $('#ckClientSuggestionsV802', overlay),
+      onTyping: () => clearClientV131('name'),
+      onSelect: fillClientV723
+    });
+    phoneInputV131.addEventListener('input', () => clearClientV131('phone'));
     if ($('#registerWholesaleV725', overlay)) $('#registerWholesaleV725', overlay).addEventListener('click', () => { window._afterClientSaved = fillClientV723; openClientForm(null, { name: $('#ck_clientname', overlay).value.trim(), phone: $('#ck_clientphone', overlay).value.trim(), customerType: 'wholesale' }); });
     $('#ckClientWaV723', overlay).addEventListener('click', () => openWhatsAppV723($('#ck_clientphone', overlay).value, $('#ck_clientname', overlay).value));
     $('#ck_requiresDeliveryV771', overlay)?.addEventListener('change', event => {
@@ -925,7 +941,8 @@ function openCheckoutSheet() {
       }
     };
     renderPaymentChoiceV826();
-    if (preClientV827) fillClientV723(preClientV827);
+    if (preClientV827 && !carryV11) fillClientV723(preClientV827);
+    refreshClientIndicatorV131?.();
     if (editSaleV11) {
       operation.id = editSaleV11.id;
       operation.documentNumber = editSaleV11.documentNumber || editSaleV11.receiptNumber || '';
@@ -935,8 +952,9 @@ function openCheckoutSheet() {
     }
     if (carryV11) {
       if (carryV11.client) operation.client = carryV11.client;
-      if (carryV11.name) $('#ck_clientname', overlay).value = carryV11.name;
-      if (carryV11.phone) $('#ck_clientphone', overlay).value = carryV11.phone;
+      if (typeof carryV11.name === 'string') nameInputV131.value = carryV11.name;
+      if (typeof carryV11.phone === 'string') phoneInputV131.value = carryV11.phone;
+      refreshClientIndicatorV131?.();
       if (carryV11.notice) showToast(carryV11.notice);
     }
     overlay.querySelectorAll('[data-ck-act]').forEach(btn => btn.addEventListener('click', () => {
@@ -961,11 +979,6 @@ function openCheckoutSheet() {
       notice.innerHTML = '<strong>Trabajo preparado por el Asistente IA</strong><span>Revisa cliente, cantidades, precios y forma de pago antes de confirmar.</span>';
       overlay.querySelector('h2')?.insertAdjacentElement('afterend', notice);
     }
-    $('#ck_clientname', overlay).addEventListener('blur', () => {
-      const name = $('#ck_clientname', overlay).value.trim();
-      const existing = AppState.clients.find(c => normalizeSearch(c.name) === normalizeSearch(name));
-      if (existing) fillClientV723(existing);
-    });
     $('#confirmSale', overlay).addEventListener('click', async () => {
       if (operation.submitting) return;
       const btn = $('#confirmSale', overlay);
@@ -979,7 +992,6 @@ function openCheckoutSheet() {
         _cart = {}; _cartPrices = {}; _saleDraftV827 = null; renderVender();
         return;
       }
-      if (clientName && !operation.client && window.findLikelyDuplicateClientV802) { const match = findLikelyDuplicateClientV802(clientName, clientPhone); if (match && window.confirm(`Encontramos un cliente similar: “${match.client.name}”.\n\n¿Deseas usar ese registro para evitar duplicarlo?`)) operation.client = match.client; }
       if (editSaleV11 && !operation.paymentChoice) {
         const prevPaid = (editSaleV11.amountPaid === undefined || editSaleV11.amountPaid === null || !Number.isFinite(Number(editSaleV11.amountPaid))) ? Number(editSaleV11.total || 0) : Number(editSaleV11.amountPaid);
         const paidKeep = roundBs(Math.min(total, Math.max(0, prevPaid)));
@@ -1010,7 +1022,9 @@ function openCheckoutSheet() {
           if (!AppState.products.find(product => product.id === item.product.id)) throw new Error(`El producto ${item.product.name} ya no existe. Actualiza la venta.`);
         }
         operation.stage = 'client';
-        if (!operation.client) operation.client = await findOrCreateClientQuick(clientName, clientPhone, customerTypeForSaleV723(_saleType));
+        if (!operation.client && normalizeSearch(clientName) !== 'cliente ocasional') {
+          operation.client = await findOrCreateClientQuick(clientName, clientPhone, customerTypeForSaleV723(_saleType), {}, { matchExisting: false });
+        }
         operation.stage = 'number';
         if (!operation.documentNumber) {
           const result = window.nextDocumentNumberV7 ? await nextDocumentNumberV7('NV-VTA') : { ok: false, message: 'No está disponible la numeración V7.' };

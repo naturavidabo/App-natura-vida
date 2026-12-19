@@ -516,12 +516,14 @@ Cancelar: continuar creando uno nuevo.`)) {
   });
 }
 
-async function findOrCreateClientQuick(name, phone, customerType = 'unclassified', extra = {}) {
+async function findOrCreateClientQuick(name, phone, customerType = 'unclassified', extra = {}, options = {}) {
   name = String(name || '').trim(); phone = normalizePhoneV723(phone || '');
   if (!name) return null;
   let existing = null;
-  if (phone) existing = AppState.clients.find(c => normalizePhoneV723(c.phone) === phone);
-  if (!existing) existing = AppState.clients.find(c => normalizeSearch(c.name) === normalizeSearch(name));
+  if (options.matchExisting !== false) {
+    if (phone) existing = AppState.clients.find(c => normalizePhoneV723(c.phone) === phone);
+    if (!existing) existing = AppState.clients.find(c => normalizeSearch(c.name) === normalizeSearch(name));
+  }
   if (existing) {
     const updated = buildClientRecordV723(existing, Object.assign({}, extra, { name: betterClientNameV723(existing.name, name), phone: phone || existing.phone, customerType: existing.customerType && existing.customerType !== 'unclassified' ? existing.customerType : customerType }));
     await saveClientV723(updated); AppState.lastClient = updated; return updated;
@@ -610,5 +612,63 @@ window.clientSalesV723 = clientSalesV723;
 window.clientSimilarityScoreV802 = clientSimilarityScoreV802;
 window.clientSuggestionsV802 = clientSuggestionsV802;
 window.findLikelyDuplicateClientV802 = findLikelyDuplicateClientV802;
+function checkoutClientMatchesV131(value, clients = AppState.clients || []) {
+  const query = normalizeClientMatchV802(value).trim();
+  if (query.length < 3) return [];
+  const tokens = query.split(/\s+/);
+  return clients.filter(c => [c.name,c.businessName,...(Array.isArray(c.aliases)?c.aliases:[])].some(name => {
+    const words = normalizeClientMatchV802(name || '').split(/\s+/);
+    return tokens.every(token => words.some(word => word.startsWith(token)));
+  })).sort((a,b) => {
+    const exact = name => normalizeClientMatchV802(name || '') === query;
+    return Number(exact(b.name))-Number(exact(a.name)) || String(a.name || a.businessName || '').localeCompare(String(b.name || b.businessName || ''),'es');
+  });
+}
+
+function bindCheckoutClientIndicatorV131({ input,button,list,onTyping,onSelect } = {}) {
+  if (!input || !button || !list) return () => {};
+  let matches = [];
+  let open = false;
+  const hide = () => {
+    open=false;list.classList.add('hidden');list.replaceChildren();
+    button.setAttribute('aria-expanded','false');
+  };
+  const refresh = () => {
+    hide();
+    matches=checkoutClientMatchesV131(input.value);
+    button.classList.toggle('hidden',!matches.length);
+    button.textContent=matches.length<100?String(matches.length):'99+';
+    const label=matches.length===1?'Ver 1 cliente que coincide':`Ver ${matches.length} clientes que coinciden`;
+    button.setAttribute('aria-label',label);button.title=label;
+  };
+  button.addEventListener('click', () => {
+    if (open) return hide();
+    refresh();
+    if (!matches.length) return;
+    matches.slice(0,12).forEach(client => {
+      const row=document.createElement('button'),name=document.createElement('strong'),details=document.createElement('small');
+      row.type='button';row.className='clientPickItemV723';
+      name.textContent=client.name || client.businessName || 'Cliente';
+      details.textContent=[client.phone || 'Sin teléfono',client.city || ''].filter(Boolean).join(' · ');
+      row.append(name,details);
+      row.addEventListener('click', () => { hide();onSelect?.(client);refresh(); });
+      list.append(row);
+    });
+    if (matches.length>12){
+      const limit=document.createElement('small');
+      limit.textContent='Escribe más letras para ver otras coincidencias.';
+      list.append(limit);
+    }
+    open=true;list.classList.remove('hidden');button.setAttribute('aria-expanded','true');
+  });
+  input.addEventListener('input', () => { onTyping?.(); refresh(); });
+  [input,button,list].forEach(el=>el.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && open){event.preventDefault();hide();button.focus();}
+  }));
+  refresh();
+  return refresh;
+}
+window.bindCheckoutClientIndicatorV131 = bindCheckoutClientIndicatorV131;
+
 window.bindClientAutocompleteV802 = bindClientAutocompleteV802;
 // openClientBenefitV725 se incorpora en commercial-center.js
