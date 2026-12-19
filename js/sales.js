@@ -437,6 +437,40 @@ function nvWhNoteV131(product,qty) {
   const st=projectedStockV131(product,qty);
   return st.missing>0?`<small class="nv11Short" title="Faltan ${st.missing} unidades">Stock −${st.missing}</small>`:'';
 }
+function nvWhShareTextV131(name, rows) {
+  const clean = value => String(value ?? '').replace(/\s+/g,' ').trim();
+  const customer=clean(name);
+  if(!customer||!Array.isArray(rows)||!rows.length)return '';
+  let total=0;
+  const lines=rows.map(row=>{
+    const quantity=Number(row.qty),price=Number(row.unitPrice??row.price);
+    if(!Number.isInteger(quantity)||quantity<1||!Number.isFinite(price)||price<=0)return '';
+    const product=AppState.products.find(p=>String(p.id)===String(row.id??row.productId));
+    const label=clean(row.productName||product?.name||'');
+    if(!label)return '';
+    const subtotal=roundBs(quantity*price);total+=subtotal;
+    return `• ${quantity} × ${label} — ${fmtMoney(subtotal)}`;
+  });
+  if(lines.some(line=>!line))return '';
+  return ['Natura Vida · Pedido por entregar',`Cliente: ${customer}`,'',...lines,'',`Total: ${fmtMoney(roundBs(total))}`,'Pendiente de entrega y pago. No es un recibo.'].join('\n');
+}
+async function nvWhShareV131(name,rows,goBack) {
+  const text=nvWhShareTextV131(name,rows);
+  if(!text)return showToast('Revisa el nombre y los productos del pedido.','error');
+  const data={text};
+  if(typeof navigator.share==='function'&&(!navigator.canShare||navigator.canShare(data))){
+    try{await navigator.share(data);return;}
+    catch(error){if(error?.name==='AbortError')return;}
+  }
+  openSheet(`<h2>Compartir pedido <button type="button" class="x" id="closeSheet" aria-label="Cerrar">×</button></h2><div class="field"><label for="nvWhShareText">Texto para el cliente</label><textarea id="nvWhShareText" rows="9" readonly>${escapeHtml(text)}</textarea></div><button type="button" class="btn block" id="nvWhCopyText">Copiar texto</button><p id="nvWhCopyStatus" role="status"></p>`,(root,close)=>{
+    const field=root.querySelector('#nvWhShareText'),status=root.querySelector('#nvWhCopyStatus');
+    root.querySelector('#closeSheet').onclick=()=>{close();goBack?.();};
+    root.querySelector('#nvWhCopyText').onclick=async()=>{
+      try{await navigator.clipboard.writeText(text);status.textContent='Texto copiado.';}
+      catch{field.focus();field.select();field.setSelectionRange(0,field.value.length);status.textContent='Mantén pulsado el texto y elige Copiar.';}
+    };
+  });
+}
 async function nvWhOrdersV131() {
   if(!window.isAdmin?.())return;
   const sb=window.getSupabaseClient?.();
@@ -446,10 +480,11 @@ async function nvWhOrdersV131() {
     if(error)throw error;
     const orders=(data||[]).filter(x=>x.status==='pending'), closed=(data||[]).filter(x=>x.status!=='pending');
     openSheet(`<h2>Pedidos mayoristas <button type="button" class="x" id="closeSheet" aria-label="Cerrar">×</button></h2>
-      <div id="nvWhOrderList">${orders.map((o,i)=>`<div class="histitem"><div class="l"><strong>${escapeHtml(o.name)}</strong><div class="meta">Pendiente de entrega y pago · ${(o.lines||[]).reduce((n,x)=>n+Number(x.qty),0)} unidades</div></div><div class="r"><button type="button" class="btn outline" data-wh-open="${i}">Abrir</button><button type="button" class="btn outline" data-wh-drop="${i}">Cancelar</button></div></div>`).join('')||'<p>No tienes pedidos pendientes.</p>'}</div>
+      <div id="nvWhOrderList">${orders.map((o,i)=>`<div class="histitem"><div class="l"><strong>${escapeHtml(o.name)}</strong><div class="meta">Pendiente de entrega y pago · ${(o.lines||[]).reduce((n,x)=>n+Number(x.qty),0)} unidades</div></div><div class="r"><button type="button" class="btn outline" data-wh-open="${i}">Abrir</button><button type="button" class="btn outline" data-wh-share="${i}">Compartir pedido</button><button type="button" class="btn outline" data-wh-drop="${i}">Cancelar</button></div></div>`).join('')||'<p>No tienes pedidos pendientes.</p>'}</div>
       ${closed.length?`<details><summary>Pedidos cerrados</summary>${closed.map(o=>`<div class="histitem"><div class="l"><strong>${escapeHtml(o.name)}</strong><small> · ${o.status==='delivered'?'Entregado y pagado':'Cancelado'}</small></div></div>`).join('')}</details>`:''}
     `,(root,close)=>{
       root.querySelector('#closeSheet').onclick=close;
+      root.querySelectorAll('[data-wh-share]').forEach(btn=>btn.onclick=()=>{const o=orders[Number(btn.dataset.whShare)];if(o)void nvWhShareV131(o.name,o.lines,nvWhOrdersV131);});
       root.querySelectorAll('[data-wh-open]').forEach(btn=>btn.onclick=()=>{
         const o=orders[Number(btn.dataset.whOpen)];if(!o||!Array.isArray(o.lines)||!o.lines.length)return;
         const found=o.lines.every(i=>AppState.products.some(p=>p.id===i.id&&p.status!=='archived'));
@@ -1014,7 +1049,7 @@ function openCheckoutSheet() {
       operation.whBusy=true;saveWh.disabled=true;
       try{
         await nvWhSaveV131(operation,$('#ck_clientname',overlay).value.trim(),$('#ck_clientphone',overlay).value.trim(),saleItemsPreview);
-        showToast('Pedido guardado. No se descontó stock ni se emitió recibo.');
+        showToast('Pedido guardado. Puedes compartirlo desde Pedidos mayoristas.');
         _nvWhOpen=null;_cart={};_cartPrices={};_saleDraftV827=null;
         close();renderVender();
       }catch(e){showToast(e?.message||'No se pudo guardar el pedido.','error')}
@@ -1321,3 +1356,4 @@ Object.assign(window, {
   verifyCloudSaleV829,
   openSaleReceiptSafeV829
 });
+

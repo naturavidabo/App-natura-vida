@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const s=fs.readFileSync(require.resolve('../js/sales.js'),'utf8');
+const received=[];const nav={share:async payload=>received.push(payload)};
+const ctx={AppState:{products:[{id:'a',name:'Aceite de 100 ml'},{id:'b',name:'Aceite de 200 ml'}]}, navigator:nav,roundBs:x=>Math.round(x*100)/100,fmtMoney:x=>'Bs '+x,showToast:message=>received.push(message),escapeHtml:x=>x.replaceAll('&','&amp;').replaceAll('<','&lt;')};
+vm.createContext(ctx);
+vm.runInContext(s.slice(s.indexOf('function nvWhShareTextV131'),s.indexOf('async function nvWhOrdersV131')),ctx);
+(async()=>{
+ const items=[{id:'a',qty:6,price:35,missing:4},{id:'b',qty:5,price:60,missing:5}];
+ const before=JSON.stringify(items);
+ const expected=ctx.nvWhShareTextV131('Juan Mamani',items);
+ assert.match(expected,/6 × Aceite de 100 ml/);assert.match(expected,/Total: Bs 510/);
+ assert.doesNotMatch(expected,/stock|faltan|missing/i);assert.match(expected,/No es un recibo/);
+ await ctx.nvWhShareV131('Juan Mamani',items);
+ assert.deepEqual(Object.keys(received[0]),['text']);assert.equal(received[0].text,expected);
+ assert.equal(JSON.stringify(items),before);
+ let copied=null;const status={};
+ ctx.openSheet=(html,ready)=>{assert.match(html,/readonly/); const copy={};const children={'#nvWhShareText':{},'#nvWhCopyStatus':status,'#closeSheet':{},'#nvWhCopyText':copy};ready({querySelector:k=>children[k]},()=>{});return copy.onclick();};
+ nav.share=null;nav.clipboard={writeText:async value=>{copied=value}};
+ await ctx.nvWhShareV131('Juan Mamani',items);
+ assert.equal(copied,expected);assert.equal(status.textContent,'Texto copiado.');
+ console.log('Pedido por texto: total, compartir/copia, sin faltantes ni modificación.');
+})().catch(e=>{console.error(e);process.exitCode=1;});
