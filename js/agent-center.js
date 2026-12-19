@@ -41,7 +41,7 @@
   if(/^no\b/.test(text)&&inventoryCommandIntent(text))return 'No preparé ningún cambio.';
   if(mentionsAdjustment.test(text)||new RegExp('^'+incrementVerb+' (?:el )?stock .+ a (?:[0-9]+|[a-z]+(?: y [a-z]+)?)(?: unidad(?:es)?)?$').test(text))return '¿Quieres sumar unidades o fijar el total? Aquí puedes sumar. Para fijar el total, usa Inventario → Editar producto → Stock actual. No se modificó nada.';
   if(beginsIncrement.test(text)){
-   const rest=text.replace(beginsIncrement,'').trim();
+   const rest=text.replace(beginsIncrement,'').trim().replace(/^(?:a(?:l)? inventario|en (?:el )?inventario),?\s+/, '');
    if(/^(?:al|a |a la|en el)\b/.test(rest))return '¿Cuántas unidades quieres sumar? No usaré la presentación como cantidad.';
    const only=rest.replace(/ (?:unidad(?:es)?|frasco(?:s)?)$/,'');
    if(quantityStart.test(only)&&/^(?:[0-9]+|[a-z]+(?: y [a-z]+)?)$/.test(only))return '¿A qué producto quieres sumar esas unidades? Escribe el nombre o SKU junto con la cantidad.';
