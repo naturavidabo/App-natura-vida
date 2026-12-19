@@ -1364,7 +1364,14 @@
     const q=String(question||input?.value||'').trim();
     const now=Date.now();
     if(!q || !adminAllowed()) return;
-    if(!options.localOnly && directorModeV830!=='analyze' && window.nv12IsInventoryCommand?.(q)){window.nv12OpenCommand(q);return;}
+    if(!options.localOnly && directorModeV830!=='analyze' && window.nv12IsInventoryCommand?.(q)){
+      const author=userKey();
+      window.nv12OpenCommand(q,()=>{
+        if(userKey()!==author||!input?.isConnected||input.value.trim()!==q)return;
+        input.value='';autoGrowComposerV831(input);clearComposerDraft();
+      });
+      return;
+    }
     if(pendingQuestion){window.showToast?.('La consulta anterior sigue procesándose. Espera unos segundos o usa Recuperar asistente.','error');return;}
     const last=readConversation().slice(-1)[0];
     if(last?.role==='user'&&normalizedName(last.text)===normalizedName(q)&&now-last.at<1800) return;
