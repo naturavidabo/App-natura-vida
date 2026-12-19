@@ -167,6 +167,86 @@ function buildClientRecordV723(base = {}, data = {}) {
   });
 }
 
+function clientPinPointV131(lat,lng) {
+  if(lat==null||lng==null||String(lat).trim()===''||String(lng).trim()==='')return null;
+  const latitude=Number(lat),longitude=Number(lng);
+  return Number.isFinite(latitude)&&Number.isFinite(longitude)&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180
+    ? {latitude:Number(latitude.toFixed(6)),longitude:Number(longitude.toFixed(6))} : null;
+}
+
+function openCustomerPinV131({client=null,name='',phone='',onSaved}={}) {
+  const customer=String(client?.name||name||'').trim();
+  if(!customer)return showToast('Escribe primero el nombre del cliente.','error');
+  const originalPoint=clientPinPointV131(client?.latitude,client?.longitude);
+  let point=originalPoint,map=null,marker=null,busy=false,record=null;
+  const action=client?'Guardar ubicación':'Crear ficha y guardar ubicación';
+  openSheet(`<h2>Ubicación del cliente <button type="button" class="x" id="nvPinClose" aria-label="Cerrar">×</button></h2>
+    <p><strong>${escapeHtml(customer)}</strong> · Opcional</p>
+    <div class="actions"><button type="button" class="btn outline" id="nvPinGps">Usar mi GPS</button><button type="button" class="btn outline" id="nvPinMapToggle">Abrir mapa</button></div>
+    <div class="hidden" id="nvPinMap" aria-label="Mapa para elegir la ubicación" style="height:245px;margin-top:8px;border-radius:12px;z-index:0"></div>
+    <div class="field"><label for="nvPinLabel">Dirección o referencia (opcional)</label><input id="nvPinLabel" maxlength="240" value="${escapeHtml(client?.locationLabel||client?.address||'')}" placeholder="Calle, zona o referencia"></div>
+    <div id="nvPinPoint" class="muted" aria-live="polite"></div><p id="nvPinStatus" class="muted" role="status"></p>
+    <button class="btn block" id="nvPinSave" type="button">${action}</button>`,(root,close)=>{
+    const find=id=>root.querySelector('#'+id),status=find('nvPinStatus'),save=find('nvPinSave'),label=find('nvPinLabel'),mapBox=find('nvPinMap');
+    const finish=()=>{map?.remove();close();};
+    find('nvPinClose').onclick=()=>{if(!busy)finish();};
+    root.addEventListener('click',event=>{if(event.target===root)map?.remove();});
+    function update(next,center=false) {
+      point=clientPinPointV131(next?.latitude,next?.longitude);
+      find('nvPinPoint').textContent=point?`${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`:'Sin punto seleccionado.';
+      save.disabled=!point||busy;
+      if(map&&point){
+        const pair=[point.latitude,point.longitude];
+        if(!marker){
+          marker=window.L.marker(pair,{draggable:true}).addTo(map);
+          marker.on('dragend',()=>{const p=marker.getLatLng();update({latitude:p.lat,longitude:p.lng});});
+        }else marker.setLatLng(pair);
+        if(center)map.setView(pair,17);
+      }
+    }
+    update(point);
+    find('nvPinGps').onclick=()=>{
+      const button=find('nvPinGps');
+      if(!navigator.geolocation){status.textContent='GPS no disponible. Puedes marcar un punto en el mapa.';return;}
+      button.disabled=true;status.textContent='Buscando tu ubicación…';
+      navigator.geolocation.getCurrentPosition(result=>{
+        if(!root.isConnected)return;button.disabled=false;
+        const p=clientPinPointV131(result.coords.latitude,result.coords.longitude);
+        if(!p){status.textContent='El GPS no devolvió un punto válido.';return;}
+        update(p,true);status.textContent=`Ubicación detectada (precisión aproximada: ${Math.round(result.coords.accuracy)} m). Revisa antes de guardar.`;
+      },error=>{
+        if(!root.isConnected)return;button.disabled=false;
+        status.textContent=error.code===1?'No se concedió permiso de ubicación. Puedes marcar el punto manualmente.':'No se encontró tu ubicación. Puedes marcar el punto manualmente.';
+      },{enableHighAccuracy:true,timeout:12000,maximumAge:0});
+    };
+    find('nvPinMapToggle').onclick=async()=>{
+      const button=find('nvPinMapToggle');button.disabled=true;
+      try{
+        if(!window.L)await window.ensureLeafletV9?.();
+        if(!root.isConnected||map)return;
+        if(!window.L)throw Error('Mapa no cargado');
+        mapBox.classList.remove('hidden');
+        map=window.L.map(mapBox).setView(point?[point.latitude,point.longitude]:[-17.7833,-63.1821],point?17:12);
+        window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+        map.on('click',e=>update({latitude:e.latlng.lat,longitude:e.latlng.lng}));
+        update(point);status.textContent='Toca el mapa o mueve el pin para corregir el punto.';
+      }catch{status.textContent='No se pudo cargar el mapa. Puedes usar el GPS sin abrirlo.';button.disabled=false;}
+    };
+    save.onclick=async()=>{
+      if(!point||busy)return;
+      busy=true;save.disabled=true;
+      try{
+        const locationLabel=label.value.trim();
+        record=buildClientRecordV723(record||client||{},{...point,locationLabel,...(!client?{name:customer,phone,customerType:'wholesale'}:{})});
+        const saved=await saveClientV723(record);
+        finish();showToast('Ubicación guardada en la ficha del cliente.');onSaved?.(saved);
+      }catch{status.textContent='No se pudo guardar. Reintenta sin cerrar la ficha.';}
+      finally{busy=false;save.disabled=false;}
+    };
+  });
+}
+window.openCustomerPinV131=openCustomerPinV131;
+
 async function saveClientV723(record) {
   await DB.put('clients', record);
   const idx = AppState.clients.findIndex(c => c.id === record.id);
@@ -193,6 +273,7 @@ function clientCardHtmlV723(c) {
       <button class="histClientBtn" data-id="${c.id}">📜 Historial</button>
       <button class="quoteClientBtnV725" data-id="${c.id}">💬 Precios</button>
       <button class="benefitClientBtnV725" data-id="${c.id}">🎁 Beneficio</button>
+      ${['wholesale','mixed'].includes(c.customerType) ? `<button type="button" class="nvPinClientCard" data-id="${escapeHtml(c.id)}" aria-label="Ubicación del cliente" title="Ubicación del cliente">📍</button>` : ''}
       <button class="editClientBtn" data-id="${c.id}">✏️ Editar</button>
       <button class="danger delClientBtn" data-id="${c.id}">🗑️</button>
     </div>
@@ -211,6 +292,7 @@ function renderClients() {
   `;
   bindStableSearch('#searchInput', '#mainArea .clientCardV723', value => { _clientSearch = value; });
   $('#cleanClientsV723')?.addEventListener('click', openClientCleanupV723);
+  $all('.nvPinClientCard').forEach(b=>b.addEventListener('click',()=>{const c=AppState.clients.find(x=>x.id===b.dataset.id);if(c)openCustomerPinV131({client:c});}));
   $all('.editClientBtn').forEach(b => b.addEventListener('click', () => openClientForm(b.dataset.id)));
   $all('.delClientBtn').forEach(b => b.addEventListener('click', () => confirmDeleteClient(b.dataset.id)));
   $all('.histClientBtn').forEach(b => b.addEventListener('click', () => openClientHistory(b.dataset.id)));
@@ -247,6 +329,7 @@ function patchClientsRealtimeV9(context = {}) {
   }
   // Conecta sólo los botones de la tarjeta nueva,
   // sin reconstruir el listado ni perder scroll/búsqueda.
+  card.querySelector('.nvPinClientCard')?.addEventListener('click',()=>{const c=AppState.clients.find(x=>String(x.id)===id);if(c)openCustomerPinV131({client:c});});
   card.querySelector('.editClientBtn')?.addEventListener('click', () => openClientForm(id));
   card.querySelector('.delClientBtn')?.addEventListener('click', () => confirmDeleteClient(id));
   card.querySelector('.histClientBtn')?.addEventListener('click', () => openClientHistory(id));

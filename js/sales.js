@@ -972,7 +972,7 @@ function openCheckoutSheet() {
     ${(discounts || surcharges) ? `<div class="priceSummaryBox"><span>Rebajas: <b>${fmtMoney(discounts)}</b></span><span>Recargos: <b>${fmtMoney(surcharges)}</b></span></div>` : ''}
     ${window.getCommercialRulesV807 && getCommercialRulesV807().enabled ? `<div class="nv807PricePolicyHint"><strong>Reglas comerciales verificadas</strong>Los precios respetan el margen mínimo y el descuento autorizado para el rol actual.</div>` : ''}
     <div class="sectiontitle2"><span>Datos del cliente</span></div>
-    <div class="field"><label>Nombre del cliente <small>(opcional si paga todo)</small></label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="ck_clientname" autocomplete="off" placeholder="Ej: Juan Pérez" value="${initialClientV827 ? escapeHtml(initialClientV827.name || initialClientV827.businessName || '') : ''}"><button type="button" class="miniClientPick hidden" id="pickClientV723" aria-controls="ckClientSuggestionsV802" aria-expanded="false" aria-label="Mostrar clientes que coinciden"></button></div><div id="ckClientSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
+    <div class="field"><label>Nombre del cliente <small>(opcional si paga todo)</small></label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="ck_clientname" autocomplete="off" placeholder="Ej: Juan Pérez" value="${initialClientV827 ? escapeHtml(initialClientV827.name || initialClientV827.businessName || '') : ''}"><button type="button" class="miniClientPick hidden" id="pickClientV723" aria-controls="ckClientSuggestionsV802" aria-expanded="false" aria-label="Mostrar clientes que coinciden"></button>${wholesaleDraftV131?'<button type="button" class="miniClientPick" id="nvWhClientPin" aria-label="Ubicación del cliente" title="Ubicación del cliente">📍</button>':''}</div><div id="ckClientSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
     <div class="field"><label>Número de teléfono</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="ck_clientphone" autocomplete="off" placeholder="Ej: 71234567" value="${initialClientV827 ? escapeHtml(initialClientV827.phone || initialClientV827.whatsapp || '') : ''}"><button type="button" class="waIconBtnV723" id="ckClientWaV723"><span class="waLogoV725">☎</span></button></div></div>
     ${(_saleType === 'market') ? `<button type="button" class="btn outline block" id="registerWholesaleV725">Registrar datos de mayorista</button>` : ''}
     <section class="nv771DeliveryToggle ${wholesaleDraftV131?'hidden':''}"><label><input id="ck_requiresDeliveryV771" type="checkbox"><span><strong>Requiere entrega</strong><small>Crear una entrega pendiente para planificarla en una ruta.</small></span></label><div id="ck_deliveryFieldsV771" class="hidden"><div class="field-row"><div class="field"><label>Fecha solicitada</label><input id="ck_deliveryDateV771" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Prioridad</label><select id="ck_deliveryPriorityV771"><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></div></div><div class="field"><label>Dirección de entrega</label><input id="ck_deliveryAddressV771" value="${initialClientV827 ? escapeHtml(initialClientV827.address || initialClientV827.locationLabel || '') : ''}" placeholder="Dirección, zona o referencia"></div><div class="field"><label>Observación de entrega</label><textarea id="ck_deliveryNotesV771" placeholder="Horario, persona de contacto o indicación especial"></textarea></div></div></section>
@@ -1038,6 +1038,16 @@ function openCheckoutSheet() {
       onSelect: fillClientV723
     });
     phoneInputV131.addEventListener('input', () => clearClientV131('phone'));
+    $('#nvWhClientPin',overlay)?.addEventListener('click',()=>{
+      const name=nameInputV131.value.trim();
+      if(!name){nameInputV131.focus();return showToast('Escribe primero el nombre del cliente.','error');}
+      window.openCustomerPinV131?.({client:operation.client,name,phone:phoneInputV131.value.trim(),onSaved:c=>{
+        if(!overlay.isConnected)return;
+        operation.client=c;nameInputV131.value=c.name;phoneInputV131.value=c.phone||'';
+        refreshClientIndicatorV131?.();
+      }});
+    });
+
     if ($('#registerWholesaleV725', overlay)) $('#registerWholesaleV725', overlay).addEventListener('click', () => { window._afterClientSaved = fillClientV723; openClientForm(null, { name: $('#ck_clientname', overlay).value.trim(), phone: $('#ck_clientphone', overlay).value.trim(), customerType: 'wholesale' }); });
     $('#ckClientWaV723', overlay).addEventListener('click', () => openWhatsAppV723($('#ck_clientphone', overlay).value, $('#ck_clientname', overlay).value));
     $('#ck_requiresDeliveryV771', overlay)?.addEventListener('change', event => {
