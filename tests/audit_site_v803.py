@@ -93,7 +93,7 @@ for token in ['clientSimilarityScoreV802','clientSuggestionsV802','findLikelyDup
 require('clientFormSuggestionsV802' in clients,'formulario de cliente no muestra sugerencias')
 require('ckClientSuggestionsV802' in sales,'venta central no muestra sugerencias de clientes')
 require('v7ClientSuggestionsV802' in inv,'venta vinculada no muestra sugerencias de clientes')
-require('usar el cliente existente' in clients and 'evitar duplicarlo' in sales and 'evitar duplicarlo' in inv,'falta confirmación de duplicados')
+require(all('bindCheckoutClientIndicatorV131' in src for src in (clients, sales, inv)) and 'evitar duplicarlo' not in inv,'coincidencias solo bajo demanda en ventas y alta de cliente')
 require('.clientSuggestionsV802' in css and '.clientSuggestionItemV802' in css,'faltan estilos de autocompletado')
 
 # Edición de precios

@@ -428,7 +428,7 @@ function openClientForm(id, prefill = {}) {
   let photoData = current.storePhoto || '';
   const html = `
     <h2>${c ? 'Editar cliente' : 'Nuevo cliente'} <span class="x" id="closeSheet">✕</span></h2>
-    <div class="field"><label>${current.customerType === 'wholesale' ? 'Nombre de tienda / negocio' : 'Nombre del cliente'}</label><div class="clientAutocompleteV802"><input type="text" id="f_cname" autocomplete="off" placeholder="Ej: Comercial María" value="${escapeHtml(current.name || '')}"><div id="clientFormSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div><small class="clientAssistV802">Escribe con normalidad. Después de dos palabras aparecerán hasta dos coincidencias compactas; también puedes abrir una coincidencia posible manualmente.</small></div>
+    <div class="field"><label>${current.customerType === 'wholesale' ? 'Nombre de tienda / negocio' : 'Nombre del cliente'}</label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="f_cname" autocomplete="off" placeholder="Ej: Comercial María" value="${escapeHtml(current.name || '')}"><button type="button" class="miniClientPick hidden" id="clientFormMatchCountV131" aria-controls="clientFormSuggestionsV802" aria-expanded="false"></button></div><div id="clientFormSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
     <div class="field-row"><div class="field"><label>Celular / WhatsApp</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="f_cphone" autocomplete="off" placeholder="Ej: 71234567" value="${escapeHtml(current.phone || '')}"><button type="button" class="waIconBtnV723" id="f_cwa"><span class="waLogoV725">☎</span></button></div></div><div class="field"><label>Tipo</label><select id="f_ctype"><option value="unit" ${current.customerType==='unit'?'selected':''}>Unitario</option><option value="wholesale" ${current.customerType==='wholesale'?'selected':''}>Mayorista</option><option value="mixed" ${current.customerType==='mixed'?'selected':''}>Mixto</option><option value="unclassified" ${current.customerType==='unclassified'?'selected':''}>Sin clasificar</option></select></div></div>
     <div id="wholesaleFieldsV723" class="wholesaleFieldsV723">
       <div class="field"><label>Ciudad</label><input id="f_ccity" autocomplete="off" value="${escapeHtml(current.city || '')}" placeholder="Ej: Santa Cruz"></div>
@@ -449,14 +449,11 @@ function openClientForm(id, prefill = {}) {
     typeSel.addEventListener('change', toggleWholesale);
     $('#closeSheet', overlay).addEventListener('click', close);
     $('#cancelForm', overlay).addEventListener('click', close);
-    bindClientAutocompleteV802({
+    bindCheckoutClientIndicatorV131({
       input: $('#f_cname', overlay),
-      container: $('#clientFormSuggestionsV802', overlay),
-      phoneInput: $('#f_cphone', overlay),
+      button: $('#clientFormMatchCountV131', overlay),
+      list: $('#clientFormSuggestionsV802', overlay),
       excludeId: c?.id || '',
-      preferredType: current.customerType,
-      visibleLimit: 2,
-      confirmSelect: true,
       onSelect: existingClient => {
         close();
         if (window._afterClientSaved) { const callback = window._afterClientSaved; window._afterClientSaved = null; callback(existingClient); }
@@ -484,18 +481,6 @@ function openClientForm(id, prefill = {}) {
       const name = $('#f_cname', overlay).value.trim();
       if (!name) return showToast('Ponle un nombre al cliente o tienda.', 'error');
       const type = $('#f_ctype', overlay).value || 'unclassified';
-      if (!c) {
-        const duplicate = findLikelyDuplicateClientV802(name, $('#f_cphone', overlay).value);
-        if (duplicate && window.confirm(`Ya existe “${duplicate.client.name}” (${duplicate.reason}).
-
-Aceptar: usar el cliente existente.
-Cancelar: continuar creando uno nuevo.`)) {
-          AppState.lastClient = duplicate.client; close();
-          if (window._afterClientSaved) { const callback = window._afterClientSaved; window._afterClientSaved = null; callback(duplicate.client); }
-          else if (AppState.currentTab === 'clientes') renderClients();
-          showToast('Se utilizó el cliente existente.'); return;
-        }
-      }
       const record = buildClientRecordV723(c || {}, {
         name,
         phone: $('#f_cphone', overlay).value,
@@ -625,7 +610,7 @@ function checkoutClientMatchesV131(value, clients = AppState.clients || []) {
   });
 }
 
-function bindCheckoutClientIndicatorV131({ input,button,list,onTyping,onSelect } = {}) {
+function bindCheckoutClientIndicatorV131({ input,button,list,excludeId,onTyping,onSelect } = {}) {
   if (!input || !button || !list) return () => {};
   let matches = [];
   let open = false;
@@ -635,7 +620,7 @@ function bindCheckoutClientIndicatorV131({ input,button,list,onTyping,onSelect }
   };
   const refresh = () => {
     hide();
-    matches=checkoutClientMatchesV131(input.value);
+    matches=checkoutClientMatchesV131(input.value).filter(c => !excludeId || String(c.id) !== String(excludeId));
     button.classList.toggle('hidden',!matches.length);
     button.textContent=matches.length<100?String(matches.length):'99+';
     const label=matches.length===1?'Ver 1 cliente que coincide':`Ver ${matches.length} clientes que coinciden`;

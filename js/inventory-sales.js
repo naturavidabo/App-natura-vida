@@ -95,9 +95,8 @@
 
   async function saveV7Client(data){
     let phone = window.normalizePhoneV723 ? normalizePhoneV723(data.phone || '') : String(data.phone || '').trim();
-    let client=AppState.clients.find(c=>(phone && window.normalizePhoneV723 && normalizePhoneV723(c.phone)===phone)||normalizeSearch(c.name)===normalizeSearch(data.name));
-    if (window.buildClientRecordV723 && window.saveClientV723) return saveClientV723(buildClientRecordV723(client || {}, Object.assign({}, data, { phone })));
-    const row=Object.assign({},client||{id:uid('cli'),createdAt:Date.now()},{name:data.name,phone:phone||'',customerType:data.customerType,businessName:data.businessName||'',address:data.address||'',city:data.city||'',locationLabel:data.locationLabel||data.location||'',notes:data.notes||'',updatedAt:Date.now()});
+    if (window.findOrCreateClientQuick) return findOrCreateClientQuick(data.name, phone, data.customerType, data, {matchExisting:false});
+    const row={id:uid('cli'),createdAt:Date.now(),...data,phone,updatedAt:Date.now()};
     await DB.put('clients',row); const idx=AppState.clients.findIndex(c=>c.id===row.id);if(idx>=0)AppState.clients[idx]=row;else AppState.clients.push(row);return row;
   }
 
@@ -118,7 +117,7 @@
       <div id="v7PaymentSummaryV826">${window.paymentChoiceSummaryV826 ? paymentChoiceSummaryV826(null,total) : ''}</div>
       <div class="v7CashNotice">Al continuar elegirás Efectivo, QR / transferencia o Crédito. El recibo no incorpora el QR.</div>
       <div class="sectiontitle2"><span>Cliente</span></div>
-      <div class="field"><label>Nombre *</label><div class="clientAutocompleteV802"><div class="clientInputRow"><input id="v7ClientName" autocomplete="off" placeholder="Nombre del cliente o tienda"><button type="button" class="miniClientPick" id="pickRepClientV723">▾</button></div><div id="v7ClientSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div><small>Escribe el nombre: se mostrarán coincidencias para evitar registros duplicados.</small></div>
+      <div class="field"><label>Nombre *</label><div class="clientAutocompleteV802"><div class="clientInputRow"><input id="v7ClientName" autocomplete="off" placeholder="Nombre del cliente o tienda"><button type="button" class="miniClientPick hidden" id="pickRepClientV723" aria-controls="v7ClientSuggestionsV802" aria-expanded="false"></button></div><div id="v7ClientSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
       <div class="field"><label>WhatsApp</label><div class="clientInputRow"><input id="v7ClientPhone" inputmode="tel" autocomplete="off"><button type="button" class="waIconBtnV723" id="v7ClientWaV723"><span class="waLogoV725">☎</span></button></div></div>
       <input type="hidden" id="v7ClientType" value="${saleType === 'reseller_wholesale' ? 'wholesale' : 'unit'}">
       ${saleType === 'reseller_wholesale' ? `<button type="button" class="btn outline block" id="registerRepWholesaleV725">Registrar datos de mayorista</button>` : ''}
@@ -159,16 +158,24 @@
         }
         if (rebuildForBenefit) { AppState.lastClient = c; close(); setTimeout(openSaleCheckoutV7, 80); }
       };
-      $('#pickRepClientV723', overlay).addEventListener('click', () => openClientSelectorSheet({ saleType, onSelect: fillClientV723 }));
-      if (window.bindClientAutocompleteV802) bindClientAutocompleteV802({ input: $('#v7ClientName', overlay), container: $('#v7ClientSuggestionsV802', overlay), preferredType: saleType === 'reseller_wholesale' ? 'wholesale' : 'unit', onTyping: () => { operation.client = null; }, onSelect: fillClientV723 });
+      const clearClientV131 = () => { operation.client = null; };
+      window.bindCheckoutClientIndicatorV131?.({
+        input: $('#v7ClientName', overlay),
+        button: $('#pickRepClientV723', overlay),
+        list: $('#v7ClientSuggestionsV802', overlay),
+        onTyping: () => {
+          if (operation.client && $('#v7ClientPhone', overlay).value === (operation.client.phone || '')) $('#v7ClientPhone', overlay).value = '';
+          clearClientV131();
+        },
+        onSelect: fillClientV723
+      });
+      $('#v7ClientPhone', overlay).addEventListener('input', clearClientV131);
       if ($('#registerRepWholesaleV725', overlay)) $('#registerRepWholesaleV725', overlay).addEventListener('click', () => { window._afterClientSaved = fillClientV723; openClientForm(null, { name: $('#v7ClientName', overlay).value.trim(), phone: $('#v7ClientPhone', overlay).value.trim(), customerType: 'wholesale' }); });
       $('#v7ClientWaV723', overlay).addEventListener('click', () => openWhatsAppV723($('#v7ClientPhone', overlay).value, $('#v7ClientName', overlay).value));
       const renderPaymentChoiceV826=()=>{const box=$('#v7PaymentSummaryV826',overlay);if(!box)return;box.innerHTML=window.paymentChoiceSummaryV826?paymentChoiceSummaryV826(operation.paymentChoice,total):'';box.querySelector('.nv826ChangePayment')?.addEventListener('click',async()=>{const choice=await openPaymentMethodSelectorV826({total,clientName:$('#v7ClientName',overlay).value.trim()||'Cliente',qrUrl:window.paymentQrSourceV826?paymentQrSourceV826():'',initial:operation.paymentChoice});if(choice){operation.paymentChoice=choice;renderPaymentChoiceV826();$('#confirmSaleV7',overlay).textContent='Confirmar venta';}});};
       renderPaymentChoiceV826();
-      $('#v7ClientName', overlay).addEventListener('blur', () => { const c = AppState.clients.find(x => normalizeSearch(x.name) === normalizeSearch($('#v7ClientName', overlay).value)); if (c) fillClientV723(c); });
       $('#confirmSaleV7', overlay).addEventListener('click', async () => {
         if (operation.submitting) return; const name = $('#v7ClientName', overlay).value.trim(); if (!name) return showToast('Ingresa el nombre del cliente.', 'error'); if (!navigator.onLine) return showToast('Se necesita internet para registrar la venta.', 'error');
-        if (!operation.client && window.findLikelyDuplicateClientV802) { const match = findLikelyDuplicateClientV802(name, $('#v7ClientPhone', overlay).value.trim()); if (match && window.confirm(`Encontramos un cliente similar: “${match.client.name}”.\n\n¿Deseas usar ese registro para evitar duplicarlo?`)) operation.client = match.client; }
         const btn = $('#confirmSaleV7', overlay);
         if (!operation.paymentChoice) { const choice=await openPaymentMethodSelectorV826({total,clientName:name,qrUrl:window.paymentQrSourceV826?paymentQrSourceV826():''}); if(!choice)return; operation.paymentChoice=choice;renderPaymentChoiceV826();btn.textContent='Confirmar venta';return; }
         operation.submitting = true; btn.disabled = true; btn.textContent = 'Verificando stock y guardando…';
