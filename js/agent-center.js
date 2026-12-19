@@ -52,6 +52,7 @@
  async function syncResult(d){try{await window.syncCloudProductByIdV9?.(d.product_id);if(d.kind==='stock'&&typeof syncGenericCloudStoreToLocalV9==='function')await syncGenericCloudStoreToLocalV9('inventoryMovements');}catch(_){return false;}return true;}
  function ensureDialog(){const d=el('dialog');d.className='nv121Dialog';document.body.append(d);return d;}
  function showCommand(q='',direct=null,onCommitted=null){
+  if(window.NATURA_ONLINE_CONFIG?.assistantReadOnly===true)return false;
   if(!active()||busy)return;sessionActor=actor();if(!commandPanel){commandPanel=ensureDialog();commandPanel.id='nv12CommandDialog';commandPanel.classList.add('nvStockCommandV131');commandPanel.addEventListener('cancel',e=>{if(busy)e.preventDefault();});}const d=commandPanel;d.replaceChildren();let generation=0,checking=false;
   const content=el('section'),status=el('p'),input=el('input');input.id='nv12Instruction';input.setAttribute('aria-label','Instrucción de inventario');input.placeholder='Ej.: Agrega 30 frascos al aceite de 100 ml';input.value=q;input.maxLength=500;input.style.width='100%';status.id='nv12CommandStatus';status.setAttribute('role','status');
   const draftArea=el('section');draftArea.id='nv12Draft';
@@ -100,6 +101,16 @@
   const query=instructionText(question);
   if(!/\b(?:ventas?|vendio|vendi|vendimos|stock|inventario|existencias|queda(?:n)?|pedido(?:s)?|cliente[s]?|clienta[s]?|cobranzas|cobrar|pendientes de pago|agotarse)\b/.test(query))return null;
   return call('admin',{action:'business_query',question});
+ };
+ window.nv131AskReadAssistant=async question=>{
+  if(!active()||navigator.onLine===false)throw Error('No hay conexión para consultar.');
+  const sb=window.getSupabaseClient?.();if(!sb)throw Error('No hay sesión disponible.');
+  const {data,error}=await sb.auth.getSession();
+  const session=data?.session,cfg=window.NATURA_ONLINE_CONFIG;
+  if(error||session?.user?.id!==actor()||!active()||!cfg?.supabaseUrl)throw Error('Sesión no autorizada.');
+  const response=await fetch(cfg.supabaseUrl+'/functions/v1/nv-read-assistant',{method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:cfg.supabaseAnonKey,'Content-Type':'application/json'},body:JSON.stringify({question}),signal:AbortSignal.timeout(6500)});
+  if(!response.ok)throw Error('Consulta no verificada.');
+  return response.json();
  };
  window.nv12IsInventoryCommand=inventoryCommandIntent;
  window.nv12OpenCommand=(q,onCommitted)=>showCommand(q,null,readPending()?null:onCommitted);

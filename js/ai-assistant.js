@@ -22,7 +22,7 @@
   let activeSpeechV826=null;
   let activeSpeechButtonV826=null;
   let directorModeV830='auto';
-  const externalEngineAllowed=()=>window.NATURA_ONLINE_CONFIG?.externalAIEnabled===true;
+  const externalEngineAllowed=()=>window.NATURA_ONLINE_CONFIG?.assistantReadOnly!==true&&window.NATURA_ONLINE_CONFIG?.externalAIEnabled===true;
   let engineState={mode:externalEngineAllowed()?'checking':'local',configured:false,migrationReady:false,responseVerified:false,model:'gemini-3.1-flash-lite',checkedAt:0,usage:null,message:externalEngineAllowed()?'Comprobando motor IA':'Modo local: sin motor externo conectado'};
   let engineHealthRequestV131=null, engineActorV131='';
   const CONTROL_TASKS_TABLE_V834='nv_ai_control_tasks';
@@ -467,6 +467,7 @@
   function queueControlStateSyncV834(stateKey,payload){if(!controlCloudAvailableV834())return;setTimeout(()=>pushControlStateV834(stateKey,payload).then(()=>setControlSyncStateV834({status:'online',message:'Control sincronizado',lastSyncAt:Date.now(),lastError:'',migrationReady:true})).catch(error=>{const missing=isMissingControlTableV834(error);setControlSyncStateV834({status:missing?'setup':'local',message:missing?'Ejecuta la migración V8.3.4':'Sincronización pendiente',lastError:String(error?.message||error),migrationReady:missing?false:controlSyncStateV834.migrationReady});}),80);}
   function scheduleControlSyncV834(delay=350){clearTimeout(controlSyncTimerV834);controlSyncTimerV834=setTimeout(()=>syncControlCenterV834({silent:true}).catch(()=>{}),delay);}
   async function syncControlCenterV834(options={}){
+    if(verifiedReaderOnlyV131())return {ok:false};
     if(!controlCloudAvailableV834()){setControlSyncStateV834({status:'local',message:navigator.onLine?'Sesión no disponible':'Sin conexión'});return {ok:false,status:'local'};}
     const sb=getSupabaseForAI(),userId=currentControlUserIdV834();setControlSyncStateV834({status:'syncing',message:'Sincronizando control…'});
     try{
@@ -766,6 +767,7 @@
     return {...base,title:draft.type==='create_quote'?'Cotización lista para revisar':'Venta y recibo listos para revisar',body:`Preparé ${units} unidad(es)${clientText}. ${total>0?`Total estimado: <b>${money(total)}</b>.`:''} La forma de pago se elegirá al confirmar y el recibo se generará después de guardar la venta.`,cards:[['Cliente',draft.clientName||'Por definir'],['Unidades',units],['Total estimado',total>0?money(total):'Revisar precio'],['Stock',stockOk?'Disponible':'Revisar']],list:draft.items.map(x=>`${x.quantity} × ${x.productName} · ${money(x.manualPrice??x.unitPrice)}${Number(x.manualPrice)>0&&Number(x.manualPrice)!==Number(x.unitPrice)?` (antes ${money(x.unitPrice)})`:''} · stock ${x.stock}`),suggestions:[],operationalReady:true};
   }
   async function checkEngine(force=false){
+    if(verifiedReaderOnlyV131())return null;
     syncEngineActorV131();
     if(!adminAllowed()) return engineState;
     if(!externalEngineAllowed()){engineState={...engineState,mode:'local',configured:false,responseVerified:false,checkedAt:0,usage:null,message:'No se usa un proveedor externo. El análisis local sigue disponible.'};updateEngineUI();return engineState;}
@@ -940,6 +942,7 @@
     return action;
   }
   function openActionReview(action){
+    if(verifiedReaderOnlyV131())return;
     if(!adminAllowed()||!action||!action.type)return;
     if(action.type==='prepare_collection_message'||action.type==='prepare_followup_message')return openMessageReview(action);
     action={...action};
@@ -1301,6 +1304,7 @@
   }
 
   function renderResponse(r,entry={}){
+    if(verifiedReaderOnlyV131())r={...r,proposals:[],action:null};
     const source=r.engine==='supabase'?'<span class="nvAiAnswerSource local">Supabase · verificado</span>':r.engine==='unverified'?'<span class="nvAiAnswerSource fallback">Sin dato confirmado</span>':r.engine==='external'?`<span class="nvAiAnswerSource external">IA · ${esc(r.model||'Motor externo')}</span>`:r.engine==='director'?'<span class="nvAiAnswerSource directorV830">Director operativo</span>':r.engine==='local-fallback'?'<span class="nvAiAnswerSource fallback">Respaldo local</span>':'<span class="nvAiAnswerSource local">Cálculo local</span>';
     const confidence=r.confidence?`<span class="nvAiConfidence">Confianza ${esc(r.confidence)}</span>`:'';
     return `<article class="nvAiMessage assistant" data-request-id="${esc(entry.requestId||'')}"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><div class="nvAiAnswerHead"><strong>${esc(r.title)}</strong><span>${source}${confidence}</span></div><p>${r.body||''}</p>${r.cards?`<div class="nvAiMetrics">${r.cards.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}${r.table?`<div class="nvAiTable"><div class="head"><span>Producto</span><span>Unid.</span><span>Utilidad</span><span>Margen</span></div>${r.table.map(row=>`<div>${row.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`).join('')}</div>`:''}${r.proposals?.length?`<div class="nvAiActionPanel ${r.operationalReady?'readyV829':''}"><span>${r.operationalReady?'Trabajo listo para revisión':'Acciones con confirmación'}</span><div class="nvAiActionGrid">${r.proposals.map((a,index)=>`<button class="${index===0&&r.operationalReady?'primaryV829':''}" type="button" data-ai-action="${esc(encodeURIComponent(JSON.stringify(a)))}"><b>${esc(a.label)}</b><small>${esc(a.summary||'Revisar antes de continuar')}</small></button>`).join('')}</div></div>`:''}${r.clientMatches?.length?`<div class="nvAiStartCardsV131" role="group" aria-label="Fichas encontradas">${r.clientMatches.map((c,i)=>`<button type="button" data-ai-client-id="${esc(c.id)}" data-ai-client-name="${esc(c.name)}" data-ai-client-description="${esc(c.description||'')}"><b>${esc(c.name)}</b><span>${esc(c.description||'Sin zona registrada')} · Ver ficha${r.clientMatches.filter(x=>x.name===c.name&&x.description===c.description).length>1?' '+(i+1):''}</span></button>`).join('')}</div>`:''}${r.list?.length?`<ul>${r.list.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${r.diagnostic?`<div class="nvAiDiagnosticV824"><strong>${r.readOnlyQuery?'Verificación de datos':'Diagnóstico del motor'}</strong><br>${esc(r.diagnostic)}</div>`:''}${r.action&&!r.proposals?.some(a=>a.type==='open_tab'&&a.tab===r.action.tab)?`<button class="nvAiInlineAction" type="button" data-ai-tab="${esc(r.action.tab)}">${esc(r.action.label)}</button>`:''}${r.suggestions?.length?`<div class="nvAiSuggestions">${r.suggestions.map(x=>`<button type="button" data-ai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}<div class="nvAiSpeechToolsV826"><button type="button" data-ai-speak="${esc(encodeURIComponent(responseSpeechTextV826(r)))}">🔊 Escuchar</button><small>Lectura local del dispositivo · sin micrófono</small></div></div></article>`;
@@ -1317,7 +1321,9 @@
     if(!banner.hidden)banner.textContent=count===1?'1 mensaje sin leer · Abrir buzón':count+' mensajes sin leer · Abrir buzón';
   }
   window.addEventListener('nv:inbox-unread',paintAssistantInboxV131);
+  const verifiedReaderOnlyV131=()=>window.NATURA_ONLINE_CONFIG?.assistantReadOnly===true;
   function welcomeHtml(){
+    if(verifiedReaderOnlyV131())return `<div class="nvAiChatWelcomeV131"><strong>¿Qué querés consultar?</strong><p>Solo lectura. Esta versión no registra cambios.</p><div class="nvAiStartCardsV131" role="group" aria-label="Consultas de solo lectura"><button type="button" data-ai-q="Clientes"><b>Clientes</b><span>Buscar por nombre o ciudad</span></button><button type="button" data-ai-q="¿Cuántas ventas se registraron hoy?"><b>Ventas de hoy</b><span>Cantidad y total registrado</span></button><button type="button" data-ai-q="¿Cuánto falta cobrar?"><b>Por cobrar</b><span>Ventas con saldo pendiente</span></button></div></div>`;
     return `<div class="nvAiChatWelcomeV131"><strong>¿En qué te ayudo?</strong><p>Consulta tu negocio o prepara un cambio para revisar.</p><div class="nvAiStartCardsV131" role="group" aria-label="Consultas del negocio"><button type="button" data-ai-q="¿Cuántas ventas se registraron hoy?"><b>Ventas de hoy</b><span>Cantidad y total registrado</span></button><button type="button" data-ai-q="¿Qué productos tienen stock bajo?"><b>Stock bajo</b><span>Saldo después de compromisos</span></button><button type="button" data-ai-q="¿Cuántos pedidos mayoristas están por entregar?"><b>Pedidos por entregar</b><span>Mayoristas pendientes</span></button><button type="button" data-ai-q="¿Cuánto falta cobrar?"><b>Por cobrar</b><span>Ventas con saldo pendiente</span></button></div></div>`;
   }
   function thinkingHtml(){
@@ -1393,6 +1399,25 @@
     const q=String(question||input?.value||'').trim();
     const now=Date.now();
     if(!q || !adminAllowed()) return;
+    if(verifiedReaderOnlyV131()){
+      if(pendingQuestion)return;
+      const id=uid(),owner=userKey();
+      addEntry({role:'user',text:q,requestId:id,at:now});
+      if(input){input.value='';autoGrowComposerV831(input);}
+      clearComposerDraft();pendingQuestion=q;pendingRequestId=id;
+      setComposerBusyV831(true,'Consultando');renderConversation(true);
+      try{
+        const result=await withTimeout(window.nv131AskReadAssistant(q),8000);
+        if(!adminAllowed()||userKey()!==owner||pendingRequestId!==id)return;
+        const verified=result.source==='supabase'&&Number.isFinite(Date.parse(result.checked_at));
+        const headings={sales_today:'Ventas de hoy',receivables_open:'Por cobrar',client_search:'Clientes'};
+        addEntry({role:'assistant',requestId:id,at:Date.now(),response:{title:headings[result.intent]||'Consulta de Natura',body:esc(result.answer||'No hay un resultado verificable.'),engine:verified?'supabase':'unverified',readOnlyQuery:true,clientMatches:verified&&result.intent==='client_search'&&Array.isArray(result.client_matches)?result.client_matches.slice(0,12):[]}});
+      }catch(_){
+        if(adminAllowed()&&userKey()===owner&&pendingRequestId===id)addEntry({role:'assistant',requestId:id,at:Date.now(),response:{title:'Consulta no verificada',body:'No pude leer los datos actuales. No tomé ninguna acción.',engine:'unverified'}});
+      }finally{if(pendingRequestId===id)resetPendingV831();}
+      return;
+    }
+
     const orderWords=q.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     if(!options.localOnly&&/\brepresentantes?\b/.test(orderWords)
        &&/\b(?:prepara(?:me|r)?|crea(?:me|r)?|arma(?:me|r)?|haz(?:me)?|envia(?:me|r|le)?|despacha(?:me|r)?|programa(?:me|r)?)\b/.test(orderWords)
@@ -1538,12 +1563,14 @@
         </div>
       </div>
     </section>`;
+    main.querySelector('.nvAiPage').dataset.readOnly=String(verifiedReaderOnlyV131());
     document.getElementById('nvAiBack').onclick=()=>window.navigateTo(lastNonAiTab||'inicio');
     document.getElementById('nvAiInboxNoticeV131').onclick=()=>{if(adminAllowed())void window.openInboxPanel?.();};
     paintAssistantInboxV131();
     const toolsDialog=document.getElementById('nvAiToolsDialogV131');
     const toolsButton=document.getElementById('nvAiToolsV131');
-    toolsButton.onclick=()=>{if(!toolsDialog.open)toolsDialog.showModal();};
+    if(verifiedReaderOnlyV131())toolsButton.remove();
+    toolsButton.onclick=()=>{if(!verifiedReaderOnlyV131()&&!toolsDialog.open)toolsDialog.showModal();};
     document.getElementById('nvAiCloseToolsV131').onclick=()=>toolsDialog.close();
     toolsDialog.addEventListener('click',event=>{
       if(event.target===toolsDialog||event.target.closest('#nvAiThreadsToggleV825,#nvAiHistoryV824,#nvAiAdminCenterV840,#nvAiOpenActions,#nvAiControlV832,#nvAiExecutiveOpenV834,[data-nv-ai-local],[data-ai-q]'))toolsDialog.close();
@@ -1598,8 +1625,7 @@
     aiInput.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ask(); } });
     window.removeEventListener('scroll',updateJumpV824); window.addEventListener('scroll',updateJumpV824,{passive:true});
     renderThreadPanelV825();
-    ensureDailySummaryV832();
-    syncControlCenterV834({silent:true}).catch(()=>{});
+    if(!verifiedReaderOnlyV131()){ensureDailySummaryV832();syncControlCenterV834({silent:true}).catch(()=>{});}
     showControlReminderV834();
     renderRecommendations();
     updateControlIndicatorsV832();
@@ -1614,7 +1640,7 @@
       return;
     }
     const existing=document.querySelector('.nvAiPage');
-    if(existing && !options.force){
+    if(existing && !options.force && existing.dataset.readOnly===String(verifiedReaderOnlyV131())){
       updateAssistantHeader();
       renderConversation(false);
       return;
@@ -1679,6 +1705,7 @@
 
   let aiDemandStartedV9=false;
   function ensureAiDemandServicesV9(){
+    if(verifiedReaderOnlyV131())return;
     if(aiDemandStartedV9)return;
     aiDemandStartedV9=true;
     checkEngine(false).catch(()=>{});
