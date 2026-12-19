@@ -46,6 +46,13 @@ with sync_playwright() as p:
     page.evaluate("() => {const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>{delete store[k]}}});window.fetch=async(url,opts)=>{if(String(url).startsWith('data:'))return new Response(await (await (new XMLHttpRequest())).response);if(!String(url).includes('/functions/v1/nv-agent/'))throw Error('red bloqueada en fixture');const x=await fixtureBackend(JSON.parse(opts.body),opts.headers.Authorization);if(x.cut)throw Error('Conexión interrumpida');return {ok:x.status<400,status:x.status,json:async()=>x.data};};if(!crypto.randomUUID)crypto.randomUUID=()=>{const a=crypto.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const h=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)};}")
     page.set_content(fixture,wait_until='load');page.locator('.invCard').wait_for();page.locator('.editBtn').click();page.locator('#f_stock').wait_for();assert page.locator('#f_stock').input_value()=='10';page.locator('#cancelForm').click();assert page.locator('.overlay').count()==0
     print('Inventario: botón Editar abre formulario con stock correcto; Cancelar cierra sin guardar.')
+    page.evaluate('''()=>{window.stockFixtureSb=window.getSupabaseClient;AppState.products.push({id:'stock-negative',stock:0,name:'Aceite comprometido',category:'Aceites',status:'active'});window.getSupabaseClient=()=>({rpc:async name=>({data:name==='nv131_inventory_balance'?{oil:13,'stock-negative':-4}:null})});renderInventario()}''')
+    page.locator('[data-id="stock-negative"] .stockPill').get_by_text('Stock · −4',exact=True).wait_for()
+    assert page.locator('[data-id="oil"] .stockPill').inner_text()=='Stock · 13'
+    assert page.locator('[data-nv-stock-low]').inner_text()=='1'
+    page.evaluate("AppState.products.pop();window.getSupabaseClient=stockFixtureSb;renderInventario()")
+    print('Inventario y stock bajo: saldo verificado de −4 y 13, una alerta, sin cambiar stock físico.')
+
     page.evaluate("AppState.sales.push({id:'old-delivery',documentNumber:'002',clientName:'Cliente anterior de prueba',hasBackorder:true,backorders:{oil:6},date:Date.now(),items:[]});renderVender()")
     assert page.locator('#nv11BackorderChip').count()==0
     page.locator('#salesRecentV11').click()

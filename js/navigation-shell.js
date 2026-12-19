@@ -173,6 +173,31 @@
       const leave = window.confirm('Hay cambios reales sin guardar en esta pantalla. ¿Salir y descartarlos?');
       if (!leave) { observe('navigation_cancelled'); return; }
     }
+    // Entrar a Pedidos aunque una dependencia secundaria esté caída.
+    if(tab==='pedidos'){
+      const host=$('#mainArea');
+      window.clearMeaningfulDirtyV840?.('navigation');window.V7_FORM_DIRTY=false;
+      AppState.currentTab=tab;highlightActiveV7();
+      $('#fabAdd')?.classList.add('hidden');$('#cartBar')?.classList.add('hidden');
+      const loading='<section class="v7PageHead"><h1>Pedidos y cobros</h1></section>';
+      const current=()=>requestId===navigationRequestV9&&AppState.currentTab===tab&&canAccessV7(tab);
+      host.innerHTML=loading+'<p role="status">Cargando pedidos…</p>';
+      try{
+        if(typeof window.renderAdminOrdersInbox!=='function')await window.ensureOrdersV7ModuleV9?.();
+        if(!current())return;
+        if(typeof window.renderAdminOrdersInbox!=='function')throw Error('Pedidos no disponible');
+        await window.renderAdminOrdersInbox();
+        if(!current())return;
+        observe('navigation_ok');window.refreshAIFabV9?.();
+        window.dispatchEvent(new CustomEvent('nv:ai-route-changed',{detail:{tab}}));
+      }catch(_){
+        if(!current())return;
+        observe('navigation_error');
+        host.innerHTML=loading+'<p role="status">No se pudieron abrir los pedidos.</p><button type="button" class="btn outline" data-nav-orders-retry>Reintentar</button>';
+        host.querySelector('[data-nav-orders-retry]').onclick=()=>navigateToV7(tab);
+      }
+      return;
+    }
     // Carga pesada sólo después de validar permisos y cambios pendientes.
     if (tab === 'asistente-ia') {
       try {
@@ -194,7 +219,7 @@
       }
       if (requestId !== navigationRequestV9) return;
     }
-    if (tab === 'perfil' || tab === 'usuarios' || tab === 'distribucion' || tab === 'pedidos') {
+    if (tab === 'perfil' || tab === 'usuarios' || tab === 'distribucion') {
       try {
         if (window.ensureIntegrationV771ModuleV9) await ensureIntegrationV771ModuleV9();
       } catch (_) {
@@ -224,7 +249,7 @@
       }
       if (requestId !== navigationRequestV9) return;
     }
-    if (tab === 'compra' || tab === 'pedidos') {
+    if (tab === 'compra') {
       try {
         if (tab === 'compra' && navigator.onLine && window.fetchAndCachePurchaseOrders) await fetchAndCachePurchaseOrders().catch(() => {});
         if (window.ensureOrdersV7ModuleV9) await ensureOrdersV7ModuleV9();

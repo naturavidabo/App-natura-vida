@@ -484,7 +484,15 @@ async function nvWhOrdersV131(host = null) {
   if(!sb)return problem('Conéctate para revisar los pedidos.');
   if(inline)host.innerHTML='<p class="loading" role="status">Cargando pedidos mayoristas…</p>';
   try{
-    const {data,error}=await sb.from('nvwh_orders').select('id,name,phone,lines,status,revision,sale_id,client_id,updated_at').order('updated_at',{ascending:false}).limit(70);
+    const timeout=new AbortController();
+    let timer;
+    let response;
+    try{
+      const query=sb.from('nvwh_orders').select('id,name,phone,lines,status,revision,sale_id,client_id,updated_at').order('updated_at',{ascending:false}).limit(70);
+      response=await Promise.race([typeof query.abortSignal==='function'?query.abortSignal(timeout.signal):query,
+        new Promise((_,reject)=>{timer=setTimeout(()=>{timeout.abort();reject(Error('Tiempo de espera agotado'));},8000);})]);
+    }finally{clearTimeout(timer);}
+    const {data,error}=response;
     if(error)throw error;
     const orders=(data||[]).filter(x=>x.status==='pending'), closed=(data||[]).filter(x=>x.status!=='pending');
     const content=`

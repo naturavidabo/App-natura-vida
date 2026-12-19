@@ -193,8 +193,18 @@
     const host=main.querySelector('#nv131OrdersPanel');
     if(selected==='wholesale')return window.renderWholesaleOrdersV131(host);
     host.innerHTML='<p class="loading" role="status">Cargando pedidos de representantes…</p>';
-    await refreshOrdersV7().catch(() => {});
-    const orders = (await currentOrders()).sort((a,b)=>b.createdAt-a.createdAt);
+    let orders,timer;
+    try{
+      orders=await Promise.race([
+        (async()=>{const result=await refreshOrdersV7();if(result?.ok===false)throw Error('No se pudieron sincronizar los pedidos');return (await currentOrders()).sort((a,b)=>b.createdAt-a.createdAt);})(),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tiempo de espera agotado')),8000);})
+      ]);
+    }catch(_){
+      if(!host.isConnected)return;
+      host.innerHTML='<p role="status">No se pudieron cargar los pedidos de representantes.</p><button type="button" class="btn outline" data-rep-retry>Reintentar</button>';
+      host.querySelector('[data-rep-retry]').onclick=()=>renderAdminOrdersInboxV7('representatives');
+      return;
+    }finally{clearTimeout(timer);}
     if(!host.isConnected)return;
     host.innerHTML = `
       <div class="nv131RepOrdersHeading"><h2>Compras de representantes</h2><button class="btn" id="v7DirectSaleBtn">+ Venta a representante</button></div>
@@ -233,6 +243,9 @@
   async function approveAdminOrder(id) { const res=await adminApproveOrderV7(id); showToast(res.ok?'Pedido aprobado. Esperando pago.':res.message,res.ok?undefined:'error'); if(res.ok)renderAdminOrdersInboxV7('representatives'); }
   async function confirmAdminOrderPayment(id) {
     if(!confirmDialog('¿Confirmas que el pago total fue recibido? Al confirmar, el stock pasará al representante.')) return;
+    try{if(typeof window.ensureDeliveryRequestFromOrderV771!=='function')await window.ensureIntegrationV771ModuleV9?.();
+      if(typeof window.ensureDeliveryRequestFromOrderV771!=='function')throw Error('No hay gestión de entregas');}
+    catch(_){return showToast('No se pudo cargar la gestión de entregas. No se registró el pago. Reintenta.', 'error');}
     const res=await adminConfirmOrderPaymentV7(id);
     if(!res.ok) return showToast(res.message,'error');
     await renderAdminOrdersInboxV7('representatives');
