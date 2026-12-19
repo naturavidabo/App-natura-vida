@@ -1480,7 +1480,10 @@
       let response;
       const mode=options.localOnly?'analyze':effectiveDirectorModeV830(q);
       const mayUseExternal=!options.localOnly&&externalEngineAllowed();
-      const deterministic=mode==='operate'?directorOperationalResponseV830(q):null;
+      const lookup=q.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^[¿¡]+/,'').trim();
+      const clientLookup=/^(?:clientes?|clientas?|(?:(?:quiero (?:buscar|encontrar)|busca(?:r|me)?)\s+))/.test(lookup)
+        ||/^(?:muestra(?:me)?|lista|dame)\b.*\b(?:clientes?|clientas?)\b/.test(lookup);
+      const deterministic=!clientLookup&&mode==='operate'?directorOperationalResponseV830(q):null;
       let live=null, attemptedLive=false;
       if(!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
         try{live=await withTimeout(window.nv12AskBusinessV131(q),6000);}
@@ -1491,6 +1494,8 @@
         const titles={sales_today:'Ventas de hoy',low_stock:'Stock bajo',product_stock:'Stock por producto',wholesale_pending:'Pedidos por entregar',receivables_open:'Por cobrar',client_search:'Clientes',clarify:'Necesito un detalle'};
         const checked=verified?new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(live.checked_at)):'';
         response={title:titles[live.intent]||'Consulta del negocio',body:esc(live.answer),clientMatches:verified&&live.intent==='client_search'&&Array.isArray(live.client_matches)?live.client_matches.slice(0,12):[],engine:verified?'supabase':live.intent==='clarify'?'local':'unverified',readOnlyQuery:true,diagnostic:verified?'Consultado en Supabase a las '+checked+' (hora de Bolivia).':'',suggestions:(Array.isArray(live.matches)?live.matches:[]).slice(0,6).filter(x=>x&&x.name).map(x=>'Stock de '+(x.sku?'SKU '+x.sku:x.name))};
+      } else if(clientLookup){
+        response={title:'No pude verificar la búsqueda',body:'No tengo un resultado confirmado de Clientes. Prueba con «Busca cliente» y el nombre, o abre el directorio.',engine:'unverified',readOnlyQuery:true,action:{tab:'clientes',label:'Abrir Clientes'}};
       } else if(deterministic){
         // Las operaciones se preparan de inmediato con datos locales verificables. Gemini no puede bloquear el flujo.
         response=deterministic;

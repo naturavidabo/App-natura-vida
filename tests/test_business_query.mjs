@@ -75,3 +75,11 @@ assert.match(juan.answer,/«Juan» figura en Ventas y está vinculado a la ficha
 assert.match(juan.answer,/«Juan Carlos» figura en Ventas sin ficha vinculada/);
 assert.doesNotMatch(juan.answer,/Anónimo/);
 console.log('Clientes y ventas: alias vinculado, venta sin ficha y ámbito de permisos.');
+
+for(const phrase of ['buscar Juan','Buscá Juan','Busca cliente Juan','Buscar el cliente Juan','Quiero buscar a Juan']){
+ const hit=await ask(phrase,juanes,{now});
+ assert.equal(hit.client_matches.length,1);
+ assert.match(hit.client_matches[0].description,/En ventas también figura como Juan/);
+}
+assert.notEqual(parseBusinessQuery('buscar productos')?.intent,'client_search');
+console.log('Búsqueda breve: cinco variantes abren la misma ficha con el alias visible.');

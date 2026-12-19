@@ -99,7 +99,7 @@
  window.nv12AskBusinessV131=async question=>{
   if(!active()||navigator.onLine===false)return null;
   const query=instructionText(question);
-  if(!/\b(?:ventas?|vendio|vendi|vendimos|stock|inventario|existencias|queda(?:n)?|pedido(?:s)?|cliente[s]?|clienta[s]?|cobranzas|cobrar|pendientes de pago|agotarse)\b/.test(query))return null;
+  if(!/^(?:quiero (?:buscar|encontrar)|busca(?:r|me)?)\s+/.test(query)&&!/\b(?:ventas?|vendio|vendi|vendimos|stock|inventario|existencias|queda(?:n)?|pedido(?:s)?|cliente[s]?|clienta[s]?|cobranzas|cobrar|pendientes de pago|agotarse)\b/.test(query))return null;
   return call('admin',{action:'business_query',question});
  };
  window.nv131AskReadAssistant=async question=>{

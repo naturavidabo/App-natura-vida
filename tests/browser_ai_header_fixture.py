@@ -200,6 +200,13 @@ with sync_playwright() as playwright:
     assert not page.evaluate('window.testClientEdit')
     page.get_by_role('button',name='Editar ficha').tap()
     assert page.evaluate('window.testClientEdit')=='b'
+    page.wait_for_timeout(320)
+    page.evaluate("() => { window.nv12AskBusinessV131=async()=>{throw Error('sin red')}; }")
+    page.locator('#nvAiInput').fill('Buscar Juan')
+    page.locator('#nvAiSend').tap()
+    page.get_by_text('No pude verificar la búsqueda',exact=True).wait_for()
+    assert 'Resultado: 0' not in page.locator('#nvAiFeed').inner_text()
+
     page.evaluate("window.NATURA_ONLINE_CONFIG.assistantReadOnly=true;window.NATURA_ONLINE_CONFIG.externalAIEnabled=true;window.nv131AskReadAssistant=async()=>({intent:'unsupported',answer:'El asistente solo consulta',source:null});window.nv12OpenCommand=()=>{throw Error('La vista de solo lectura no debe abrir órdenes');};window.renderAIAssistantV9();")
     assert not page.get_by_role('button',name='Herramientas del asistente').is_visible()
     page.locator('#nvAiInput').fill('Aumenta trece unidades de aceite de cien')
