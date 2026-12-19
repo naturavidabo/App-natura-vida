@@ -71,6 +71,10 @@ function businessAdapter(reader,intent){
      .gte('created_at',from).lt('created_at',to).order('id').range(a,b));
    return snapshot(rows.map(p=>({id:p.id,total:p.total,status:(p.deleted!=null&&p.deleted!==false&&p.deleted!==0&&p.deleted!=='0'&&p.deleted!=='')||p.voided===true||p.voided==='true'||p.payment_status==='voided'?'voided':'recorded'})));
   },
+  async wholesaleExposure(){
+   const rows=await allBusinessRows((a,b)=>reader.from('nvwh_orders').select('id,name,status,sale_id,lines',{count:'exact'}).eq('status','pending').is('sale_id',null).order('id').range(a,b));
+   return snapshot(rows);
+  },
   async wholesalePending(){
    const rows=await allBusinessRows((a,b)=>reader.from('nvwh_orders').select('id,status',{count:'exact'}).eq('status','pending').order('id').range(a,b));
    return snapshot(rows);
