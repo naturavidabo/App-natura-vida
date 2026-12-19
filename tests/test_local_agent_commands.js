@@ -66,6 +66,11 @@ import('../supabase/functions/nv-agent/commands.mjs').then(({parseCommand,propos
  {id:'1000',name:'Aceite de coco 1000 ml · Prueba',sku:'PRUEBA-1000',stock:42}];
  spoken.deepEqual(proposal(command,rows).choices.map(x=>x.id),['100']);
  spoken.equal(proposal(command,rows,'100').draft.after,30);
+ const dictated=parseCommand('Aumentar treinta frascos de cien mililitros');
+ spoken.deepEqual(proposal(dictated,rows).choices.map(x=>x.id),['100']);
+ spoken.equal(proposal(dictated,rows,'100').draft.after,30);
+ const fromUser=parseCommand('Aumenta a inventario, quince unidades de aceite de cien mililitros');
+ spoken.equal(proposal(fromUser,rows,'100').draft.after,15);
  for(const absent of [null,undefined,'',' '])spoken.equal(proposal(command,[{...rows[0],stock:absent}],'100').draft,undefined);
  console.log('Stock: frase de frascos, presentación exacta y rechazo de un stock ausente.');
 }).catch(e=>{console.error(e);process.exitCode=1;});

@@ -34,7 +34,7 @@
   if(!text||text.length>500)return false;
   if(inventoryPrice.test(text)||mentionsAdjustment.test(text))return true;
   if(!beginsIncrement.test(text)||/\b(?:precio|saldo|cobro|factura|recibo|tarea|descuento)\b/.test(text))return false;
-  return /\b(?:stock|existencias|unidad(?:es)?|frasco(?:s)?)\b/.test(text)||quantityStart.test(text.replace(beginsIncrement,'').trim())||/^subele\b/.test(text);
+  return /\b(?:stock|existencias|inventario|unidad(?:es)?|frasco(?:s)?)\b/.test(text)||quantityStart.test(text.replace(beginsIncrement,'').trim())||/^subele\b/.test(text);
  }
  function localInstructionNotice(q){
   const text=instructionText(q);
@@ -51,7 +51,7 @@
  async function syncResult(d){try{await window.syncCloudProductByIdV9?.(d.product_id);if(d.kind==='stock'&&typeof syncGenericCloudStoreToLocalV9==='function')await syncGenericCloudStoreToLocalV9('inventoryMovements');}catch(_){return false;}return true;}
  function ensureDialog(){const d=el('dialog');d.className='nv121Dialog';document.body.append(d);return d;}
  function showCommand(q='',direct=null){
-  if(!active()||busy)return;sessionActor=actor();if(!commandPanel){commandPanel=ensureDialog();commandPanel.id='nv12CommandDialog';commandPanel.classList.add('nvStockCommandV131');commandPanel.addEventListener('cancel',e=>{if(busy)e.preventDefault();});}const d=commandPanel;d.replaceChildren();let generation=0;
+  if(!active()||busy)return;sessionActor=actor();if(!commandPanel){commandPanel=ensureDialog();commandPanel.id='nv12CommandDialog';commandPanel.classList.add('nvStockCommandV131');commandPanel.addEventListener('cancel',e=>{if(busy)e.preventDefault();});}const d=commandPanel;d.replaceChildren();let generation=0,checking=false;
   const content=el('section'),status=el('p'),input=el('input');input.id='nv12Instruction';input.setAttribute('aria-label','Instrucción de inventario');input.placeholder='Ej.: Agrega 30 frascos al aceite de 100 ml';input.value=q;input.maxLength=500;input.style.width='100%';status.id='nv12CommandStatus';status.setAttribute('role','status');
   const draftArea=el('section');draftArea.id='nv12Draft';
   function setBusy(v){busy=v;input.disabled=v;prepareBtn.disabled=v;}
@@ -61,11 +61,44 @@
   async function apply(pending){if(busy||!active()||actor()!==sessionActor)return;setBusy(true);try{savePending(pending);status.textContent='Guardando…';const r=await call('admin',{...pending,action:'apply_command',confirmed:true});await finish(pending,r.result);}catch(e){status.textContent='Resultado no confirmado. '+e.message+' No crees otra orden: consulta o reintenta la misma solicitud.';renderPending(pending,e.status===409||e.code==='WRITES_DISABLED');}finally{setBusy(false);if(readPending()) {prepareBtn.disabled=true;input.disabled=true;}}}
   function renderPending(pending,rejected=false){clearDraft();input.disabled=true;prepareBtn.disabled=true;draftArea.append(draftCard(pending),button('Consultar estado',async()=>{const r=await call('admin',{action:'command_status',request_id:pending.request_id});if(r.result)await finish(pending,r.result);else status.textContent='Aún no hay operación confirmada. Reintenta esta misma solicitud; no generes otra.';}),button('Reintentar misma solicitud',()=>apply(pending)));if(rejected)draftArea.append(button('Descartar solicitud rechazada',async()=>{const r=await call('admin',{action:'command_status',request_id:pending.request_id});if(r.result)return finish(pending,r.result);clearPending();clearDraft();input.disabled=false;prepareBtn.disabled=false;status.textContent='Solicitud rechazada sin registro. Prepara otra con valores actuales.';}));}
   function renderDraft(pending,canApply=true){clearDraft();draftArea.append(draftCard(pending));if(!canApply){status.textContent='Vista previa: los cambios por asistente están en pausa. No se guardó nada.';return;}status.textContent='Revisa los valores antes de confirmar. No se ha guardado nada.';const confirmBtn=button('Confirmar y guardar',()=>{if(readPending())return renderPending(readPending());return apply(pending);});confirmBtn.id='nv12Confirm';const cancelBtn=button('Cancelar',()=>{generation++;clearDraft();status.textContent='Cancelado. No se envió ninguna escritura.';});cancelBtn.id='nv12Cancel';cancelBtn.className='btn outline';const actions=el('div');actions.className='nvStockReviewActionsV131';actions.append(cancelBtn,confirmBtn);draftArea.append(actions);}
-  async function prepare(question,selectedId){if(readPending())return renderPending(readPending());clearDraft();const current=++generation;const notice=localInstructionNotice(question);if(notice){status.textContent=notice;return;}if(navigator.onLine===false){status.textContent='Necesito conexión para comprobar el stock actual. No se modificó nada.';return;}status.textContent='Consultando producto en Supabase…';try{const r=await call('admin',{action:'propose_command',question,selected_id:selectedId});if(current!==generation||!d.open||actor()!==sessionActor||readPending())return;if(r.draft)renderDraft(r.draft,r.can_apply!==false);else{status.textContent=r.question;for(const x of r.choices||[]){const pick=button(`${x.name} · SKU ${x.sku||'sin SKU'}`,()=>prepare(question,x.id));pick.className='btn outline block nvStockChoiceV131';draftArea.append(pick);}}}catch(e){if(current!==generation||!d.open||actor()!==sessionActor||readPending())return;status.textContent=e.status===503?'El asistente de inventario está en pausa o no disponible. No se modificó nada; puedes abrir Inventario para revisarlo.':e.status===403?'No pude verificar el permiso para preparar la orden. No se modificó nada.':'No pude comprobar el producto y su stock actual. No se modificó nada.';}}
-  const prepareBtn=button('Preparar operación',()=>prepare(input.value));prepareBtn.id='nv12Prepare';input.addEventListener('input',()=>{generation++;if(!readPending())clearDraft();});
+  async function prepare(question,selectedId){
+   if(checking||busy)return;
+   if(readPending())return renderPending(readPending());
+   clearDraft();
+   if(!String(question||'').trim()){status.textContent='Escribe qué producto y cuántas unidades quieres sumar.';input.focus();return;}
+   const current=++generation, notice=localInstructionNotice(question);
+   if(notice){status.textContent=notice;return;}
+   if(navigator.onLine===false){status.textContent='Necesito conexión para comprobar el stock actual. No se modificó nada.';return;}
+   checking=true;input.blur();
+   prepareBtn.disabled=true;prepareBtn.textContent='Verificando…';
+   d.setAttribute('aria-busy','true');
+   status.textContent='Verificando el producto y su stock en Supabase. Todavía no se guardó nada.';
+   const currentDialog=()=>current===generation&&d.open&&status.isConnected&&actor()===sessionActor&&!readPending();
+   try{
+    const r=await call('admin',{action:'propose_command',question,selected_id:selectedId});
+    if(!currentDialog())return;
+    if(r.draft){renderDraft(r.draft,r.can_apply!==false);return;}
+    status.textContent=r.question||'No encontré una operación que pueda preparar. Revisa el nombre del producto.';
+    for(const x of r.choices||[]){const pick=button(`${x.name} · SKU ${x.sku||'sin SKU'}`,()=>prepare(question,x.id));pick.className='btn outline block nvStockChoiceV131';draftArea.append(pick);}
+   }catch(e){
+    if(!currentDialog())return;
+    const blocked=e.status===503?'El asistente de inventario no está disponible.':e.status===403||e.status===401?'No pude verificar el permiso de tu sesión.':e.name==='TimeoutError'?'La lectura tardó demasiado.':'No pude comprobar el producto y su stock actual.';
+    status.textContent=blocked+' No se modificó nada. Puedes volver a preparar.';
+   }finally{
+    checking=false;
+    if(status.isConnected){prepareBtn.textContent='Preparar operación';prepareBtn.disabled=busy||!!readPending();d.removeAttribute('aria-busy');}
+   }
+  }
+  const prepareBtn=button('Preparar operación',()=>prepare(input.value));prepareBtn.id='nv12Prepare';input.addEventListener('input',()=>{generation++;if(!readPending())clearDraft();status.textContent='';});input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();void prepare(input.value);}});
   const head=el('header');head.className='nv121DialogHead';const close=button('Cerrar',()=>{if(!busy)d.close();});close.className='btn outline';head.append(el('h2','Orden de inventario'),close);d.setAttribute('aria-label','Orden de inventario');const examples=el('div');examples.className='nv121Examples';for(const [label,example] of [['Cambiar precio','Cambia el precio público del aceite de 100 ml a Bs '],['Agregar stock','Agrega 10 unidades al stock del aceite de 100 ml']]){const b=button(label,()=>{if(input.disabled)return;input.value=example;input.dispatchEvent(new Event('input'));input.focus();});b.className='btn outline';examples.append(b);}const tips=el('details');tips.append(el('summary','Ejemplos'),examples);prepareBtn.classList.add('nvStockPrepareV131');d.append(head,input,prepareBtn,status,draftArea,tips);
   if(!d.open)d.showModal();const pending=readPending();if(pending){status.textContent='Hay una solicitud confirmada cuyo resultado debe verificarse.';renderPending(pending);}else if(direct)renderDraft(direct);else if(q)prepare(q);
  }
+ window.nv12AskBusinessV131=async question=>{
+  if(!active()||navigator.onLine===false)return null;
+  const query=instructionText(question);
+  if(!/\b(?:ventas?|vendio|vendi|vendimos|stock|inventario|existencias|queda(?:n)?|pedido(?:s)?|agotarse)\b/.test(query))return null;
+  return call('admin',{action:'business_query',question});
+ };
  window.nv12IsInventoryCommand=inventoryCommandIntent;
  window.nv12OpenCommand=q=>showCommand(q);
  async function refresh(){if(!active())return;const currentActor=actor();const p=await call('admin',{action:'overview'});if(!active()||actor()!==currentActor||!panel?.open)return;const content=panel.querySelector('section');content.replaceChildren();content.append(el('h3','Órdenes de inventario'),button('Abrir asistente operativo',()=>showCommand()),el('h3','Pedidos y conversaciones'));for(const x of p.inbox){const row=el('article');row.style.cssText='padding:10px;border-bottom:1px solid #ccc';row.append(el('strong',x.channel+' · '+x.status),el('p',x.kind==='order'?`${x.data.name} · ${x.data.phone} · Bs ${x.data.total} · ${x.data.items.map(i=>i.name+' × '+i.quantity).join(', ')}`:`${x.data.from}: ${x.data.text}`));if(x.status==='pending')row.append(button('Marcar revisado',async()=>{const r=await call('admin',{action:'review_inbox',id:x.id});if(!r.reviewed)throw Error('El estado cambió; actualiza la bandeja.');await refresh();}));if(x.channel==='whatsapp')row.append(button('Responder',async()=>{const text=prompt('Respuesta al cliente');if(text?.trim()&&confirm('¿Enviar mensaje a este cliente?')){await call('admin',{action:'reply_whatsapp',id:x.id,text});alert('Solicitud aceptada por Meta; entrega no confirmada.');}}));content.append(row);}content.append(el('h3','Precios públicos'));for(const x of p.products){const row=el('p',`${x.name} · ${price(x.public_price)} · Stock ${x.stock} `);row.append(button('Cambiar precio',()=>{const s=prompt('Nuevo precio público en Bs',x.public_price);if(s===null||!s.trim())return;const v=Number(s.replace(',','.'));if(!Number.isFinite(v)||v<=0||v>1000000||Math.abs(v*100-Math.round(v*100))>1e-6)throw Error('Precio inválido');showCommand('',{kind:'price',product_id:x.id,product_name:x.name,before:Number(x.public_price),after:v,request_id:crypto.randomUUID()});}));content.append(row);}content.append(el('h3','Diagnóstico reciente'),el('p',p.diagnostics.length+' eventos registrados (no equivale a prueba de todos los botones)'),el('h3','Auditoría de operaciones'));for(const d of p.diagnostics)content.append(el('p',`${d.created_at} · ${d.kind} · ${d.component}`));for(const x of p.audit)content.append(el('p',`${x.created_at} · ${x.action} · ${x.detail.product_id}: ${x.detail.before??x.detail.old_price} → ${x.detail.after??x.detail.new_price} · ${x.actor||''}`));}

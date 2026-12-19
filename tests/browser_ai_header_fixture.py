@@ -74,6 +74,7 @@ with sync_playwright() as playwright:
     page.get_by_role('heading',name='Asistente Natura',exact=True).wait_for()
     input_box=page.get_by_role('textbox',name='Consulta para el asistente')
     assert input_box.evaluate("(e)=>document.activeElement===e")
+    assert page.get_by_role('button',name='Dictar consulta').is_visible()
     assert not button.is_visible()
     assert not page.locator('#nvAiDashboardV824').is_visible()
     assert not page.get_by_role('button',name='Preparar operación').is_visible()
@@ -86,7 +87,7 @@ with sync_playwright() as playwright:
     assert page.get_by_role('button',name='Preparar operación').is_visible()
     page.get_by_role('button',name='Cerrar herramientas').click()
     assert len(requests)==1 and page.evaluate('window.externalCalls||0')==0
-    starter=page.get_by_role('group',name='Consultas locales rápidas')
+    starter=page.get_by_role('group',name='Consultas rápidas')
     tools.click()
     starter.get_by_role('button',name='Ventas de hoy').click()
     page.locator('#nvAiFeed').get_by_text('Análisis de ventas',exact=True).wait_for()
@@ -100,9 +101,13 @@ with sync_playwright() as playwright:
     assert 'Aceite de 100 ml: 2' in page.locator('#nvAiFeed').inner_text() and 'Producto archivado' not in page.locator('#nvAiFeed').inner_text()
     page.wait_for_timeout(330)
     tools.click()
+    page.evaluate("() => {window.nv12AskBusinessV131=async q=>q.includes('mayoristas')?{intent:'wholesale_pending',answer:'2 pedidos mayoristas por entregar.',source:'supabase',checked_at:new Date().toISOString()}:null;}")
     starter.get_by_role('button',name='Pedidos').click()
-    page.locator('#nvAiFeed').get_by_text('Pedidos de representantes',exact=True).wait_for()
-    assert 'No incluye mayoristas, tienda ni WhatsApp.' in page.locator('#nvAiFeed').inner_text()
+    page.locator('#nvAiFeed').get_by_text('Pedidos por entregar',exact=True).wait_for()
+    assert '2 pedidos mayoristas por entregar.' in page.locator('#nvAiFeed').inner_text()
+    assert page.locator('#nvAiFeed').get_by_text('Supabase · verificado',exact=True).is_visible()
+    assert not page.locator('#nv12CommandDialog[open]').count()
+    page.evaluate("window.nv12AskBusinessV131=undefined")
     assert page.evaluate('window.externalCalls||0')==0
     page.evaluate("""() => {
         window.NATURA_ONLINE_CONFIG={externalAIEnabled:true};

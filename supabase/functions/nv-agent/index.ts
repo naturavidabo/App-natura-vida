@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.111.0';
 import { commandGuidance, parseCommand, proposal } from './commands.mjs';
+import { answerBusinessQuery, parseBusinessQuery } from './business-query.mjs';
 import { uuid, orderData, publicCatalog, signatureOK, sameOrderIntent, boundedBody } from './core.mjs';
 const env=(k)=>Deno.env.get(k)||'';
 const enabled=(k)=>env(k)==='true';
@@ -15,6 +16,52 @@ async function quota(sb,bucket,limit){return await checked(sb.rpc('nv12_take_quo
 async function ask(question,rows){const q=String(question).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const matches=publicCatalog(rows).filter(p=>p.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/\s+/).some(t=>t.length>3&&q.includes(t)));return (matches.length?matches:publicCatalog(rows)).slice(0,10).map(p=>`${p.name}: Bs ${p.price.toFixed(2)} · ${p.available?'Disponible':'Consultar disponibilidad'}`).join('\n')||'No hay productos disponibles para consultar.';}
 async function countRows(query){const {count,error}=await query;if(error||!Number.isSafeInteger(count))throw Error('DB_ERROR');return count;}
 async function commandCatalog(sb){let rows=[];for(let start=0;start<10000;start+=200){const page=await checked(sb.from('products').select('id,name,sku,category,public_price,stock').eq('status','active').order('id').range(start,start+199));rows.push(...page);if(page.length<200)return rows;}throw Error('CATALOG_TOO_LARGE');}
+const authenticatedReader=req=>{
+ const token=req.headers.get('authorization');
+ if(!token||!env('SUPABASE_ANON_KEY'))throw Error('READER_NOT_CONFIGURED');
+ return createClient(env('SUPABASE_URL'),env('SUPABASE_ANON_KEY'),{
+  global:{headers:{Authorization:token}},auth:{persistSession:false,autoRefreshToken:false}
+ });
+};
+async function allBusinessRows(readPage){
+ const rows=[];let expected=null;
+ for(let from=0;from<5000;from+=200){
+  const {data,error,count}=await readPage(from,from+199);
+  if(error||!Array.isArray(data)||!Number.isSafeInteger(count)||count<0)throw Error('INCOMPLETE_READER');
+  if(expected!==null&&count!==expected)throw Error('UNSTABLE_READER');
+  expected=count;rows.push(...data);
+  if(rows.length>expected)throw Error('UNSTABLE_READER');
+  if(rows.length===expected)return rows;
+  if(data.length!==200)throw Error('INCOMPLETE_READER');
+ }
+ throw Error('BUSINESS_READ_LIMIT');
+}
+function businessAdapter(reader,intent){
+ const snapshot=rows=>({rows,complete:true,checkedAt:new Date().toISOString()});
+ return {
+  async inventory(){
+   const config=intent==='low_stock'?checked(reader.from('app_records')
+    .select('threshold:payload->value->lowStockThreshold').eq('store_name','settings').eq('record_id','main').eq('visibility','shared').order('updated_at',{ascending:false}).limit(1).maybeSingle()):Promise.resolve(null);
+   const [products, settings]=await Promise.all([
+     allBusinessRows((a,b)=>reader.from('products').select('id,name,sku,stock',{count:'exact'}).eq('status','active').order('id').range(a,b)),
+     config
+   ]);
+   // Same default as the app's inventory view when no custom threshold exists.
+   const minStock=settings?.threshold??5;
+   return snapshot(products.map(p=>({...p,minStock})));
+  },
+  async salesToday({from,to}){
+   const rows=await allBusinessRows((a,b)=>reader.from('sales')
+     .select('id,total,voided:payload->voided,payment_status:payload->>paymentStatus',{count:'exact'})
+     .gte('created_at',from).lt('created_at',to).order('id').range(a,b));
+   return snapshot(rows.map(p=>({id:p.id,total:p.total,status:p.voided===true||p.voided==='true'||p.payment_status==='voided'?'voided':'recorded'})));
+  },
+  async wholesalePending(){
+   const rows=await allBusinessRows((a,b)=>reader.from('nvwh_orders').select('id,status',{count:'exact'}).eq('status','pending').order('id').range(a,b));
+   return snapshot(rows);
+  }
+ };
+}
 Deno.serve(async req=>{
  const url=new URL(req.url), route=url.pathname.split('/').filter(Boolean).at(-1), requestOrigin=req.headers.get('origin')||'';
  const allowed=env('NV12_ALLOWED_ORIGINS').split(',').map(s=>s.trim()).filter(Boolean), origin=allowed.includes(requestOrigin)?requestOrigin:'';
@@ -93,6 +140,13 @@ Deno.serve(async req=>{
    const {data,error}=await sb.rpc('nv123_transition',{p_actor:actor,p_id:body.id,p_action:body.transition,p_revision:body.revision,p_quote:quote});
    if(error){if(error.code==='P0001')return reply(409,{error:'El estado, precio o stock cambió. Actualiza antes de repetir.'});throw Error('DB_ERROR');}
    return reply(200,{order:data});
+  }
+  if(body.action==='business_query'){
+   if(typeof body.question!=='string'||body.question.trim().length<2||body.question.length>300)
+     return reply(400,{error:'Escribe una consulta de hasta 300 caracteres.'});
+   const parsed=parseBusinessQuery(body.question);
+   const adapter=parsed&&parsed.intent!=='clarify'?businessAdapter(authenticatedReader(req),parsed.intent):{};
+   return reply(200,await answerBusinessQuery(body.question,adapter));
   }
   if(body.action==='workspace'){
    const since=new Date(Date.now()-86400000).toISOString();

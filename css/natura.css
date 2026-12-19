@@ -3437,3 +3437,7 @@ body:has(.nvAiChatFirstV131.has-keyboard) nav.bottom{visibility:hidden}
 .nvStockReviewActionsV131{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .nvStockCommandV131 details{margin-top:12px;color:#32664a}.nvStockCommandV131 summary{cursor:pointer}
 .nvStockChoiceV131{margin-bottom:6px;text-align:left}
+
+.nvAiChatFirstV131 .nvAiComposer #nvAiMicV131{flex:0 0 42px;display:grid;place-items:center;background:#eaf5ed;color:#145237;border:1px solid #d2e7d9}
+.nvAiChatFirstV131 .nvAiComposer #nvAiMicV131[aria-pressed="true"]{background:#ffeadd;color:#783815;border-color:#ecc7b4}
+.nvAiMicStatusV131{display:block;color:#527462;font-size:.72rem;padding:4px 6px 0}.nvAiMicStatusV131:empty{display:none}

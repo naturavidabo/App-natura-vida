@@ -1,0 +1,80 @@
+import { normalizePresentation } from './commands.mjs';
+// Read-only summaries. Caller owns authentication, RLS/scoping and complete pagination.
+// Adapter methods return {rows, checkedAt: ISO timestamp, complete:true} only after
+// successful reads. inventory() → {id,name,sku,stock,minStock}, salesToday({from,to})
+// → {id,total,status}, wholesalePending() → {id,status}, with canonical statuses below.
+const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+export function parseBusinessQuery(text) {
+  const q=normalize(text).replace(/^[¿¡]+|[?.!]+$/g,'').replace(/^(?:pepe[, ]+|por favor[, ]+)/,'');
+  if (!q || q.length>300 || /\b(?:agrega|agregar|sube|subele|aumenta|aumentar|modifica|cambia|anula|borra|elimina|ajusta|fija|descuenta|registra)\b/.test(q)) return null;
+  const matches=[];
+  if (/\b(?:stock bajo|stock critico|productos por agotarse|quedan pocas unidades|alertas de inventario)\b/.test(q)) matches.push({intent:'low_stock'});
+  if (/\b(?:ventas? (?:de )?hoy|cuanto (?:se vendio|vendimos|vendi) hoy)\b/.test(q)) matches.push({intent:'sales_today'});
+  if (/\b(?:pedido[s]? .*?(?:por entregar|pendientes?)|pedidos? por entregar)\b/.test(q)) matches.push({intent:'wholesale_pending'});
+  if (matches.length>1) return {intent:'clarify',answer:'Consulta un tema a la vez: stock, ventas de hoy o pedidos mayoristas por entregar.'};
+  if (matches.length) return matches[0];
+  const product=q.match(/^(?:(?:cuanto|cuantos|cuantas) (?:stock (?:hay|queda)(?: de)?|me queda(?:n)?|queda(?:n)?)(?: de)?|(?:consulta|ver|muestra)?\s*(?:stock|existencias|inventario)(?: (?:actual )?(?:de|del|de la))?)\s+(.+)$/)?.[1];
+  if (product) return {intent:'product_stock',product:product.replace(/^(?:del |de la |de |el |la )/,'')};
+  if (/^(?:stock|existencias|inventario)$/.test(q)) return {intent:'clarify',answer:'Escribe el nombre o SKU del producto que quieres consultar, o pide stock bajo.'};
+  return null;
+}
+
+// Bolivia UTC-04:00. IANA local date controls the day label; boundaries are ISO UTC.
+export function boliviaDayBounds(now) {
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/La_Paz',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+  const f=k=>Number(parts.find(p=>p.type===k).value);
+  const from=Date.UTC(f('year'),f('month')-1,f('day'),4);
+  return {from:new Date(from).toISOString(),to:new Date(from+86400000).toISOString()};
+}
+const none=(intent,answer)=>({intent,answer,source:null,checked_at:null});
+const unavailable=intent=>none(intent,'No pude confirmar los datos en Supabase. No puedo decir que el resultado sea cero.');
+const amount=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
+const count=v=>Number.isSafeInteger(amount(v))&&amount(v)>=0?amount(v):NaN;
+const label=s=>typeof s==='string'?s.trim().slice(0,120):'';
+export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
+  const p=parseBusinessQuery(text);
+  if (!p) return none('unsupported','Puedo consultar stock por producto, stock bajo, ventas de hoy y pedidos mayoristas por entregar. No preparo cambios en esta consulta.');
+  const {intent}=p;
+  if (intent==='clarify') return none(intent,p.answer);
+  try {
+    const result=intent==='sales_today'?await adapter.salesToday(boliviaDayBounds(now)):intent==='wholesale_pending'?await adapter.wholesalePending():await adapter.inventory();
+    const checkedAt=Date.parse(result?.checkedAt);
+    if (!result?.complete||!Array.isArray(result.rows)||!Number.isFinite(checkedAt)||checkedAt>+now+60000) return unavailable(intent);
+    const rows=result.rows;
+    if (rows.some(r=>!r||typeof r.id!=='string'||!r.id)||new Set(rows.map(r=>r.id)).size!==rows.length) return unavailable(intent);
+    const reply=(answer,extra={})=>({intent,answer,source:'supabase',checked_at:new Date(checkedAt).toISOString(),...extra});
+    if (intent==='product_stock') {
+      const query=normalizePresentation(p.product).replace(/^sku\s*:?\s*/,'').replace(/(\d)\s*ml\b/g,'$1 ml').replace(/\bde cien(?: ml)?$/,'de 100 ml');
+      const canonical=v=>normalizePresentation(v).replace(/(\d)\s*ml\b/g,'$1 ml');
+      if (!query||/^\d+\s*(?:ml|g|kg|l)?$/.test(query)) return none('clarify','Indica el nombre o SKU del producto; la presentación sola no lo identifica.');
+      if (rows.some(r=>!label(r.name))) return unavailable(intent);
+      const exact=rows.filter(r=>canonical(r.name)===query||canonical(r.sku)===query);
+      const tokens=query.split(' ').filter(t=>!['de','del','la','el'].includes(t));
+      const suggestions=exact.length?exact:rows.filter(r=>tokens.every(t=>canonical(r.name+' '+(r.sku||'')).split(/[^a-z0-9]+/).includes(t)));
+      if (exact.length!==1) return reply(suggestions.length?'Hay posibles coincidencias. Indica el nombre exacto o SKU.':'No encontré un producto con ese nombre o SKU.',{matches:suggestions.slice(0,6).map(r=>({name:label(r.name),sku:label(r.sku)}))});
+      const row=exact[0], qty=count(row.stock);
+      if (!Number.isFinite(qty)) return reply(`No hay stock confirmado para ${label(row.name)}.`,{stock:null});
+      return reply(`${label(row.name)}: ${qty} unidades en stock.`,{stock:qty});
+    }
+    if (intent==='low_stock') {
+      const valid=rows.filter(r=>label(r.name)&&Number.isFinite(count(r.stock))&&Number.isFinite(count(r.minStock)));
+      if (rows.length&&!valid.length) return unavailable(intent);
+      const low=valid.filter(r=>count(r.stock)<=count(r.minStock)).sort((a,b)=>count(a.stock)-count(b.stock)||a.name.localeCompare(b.name));
+      const missing=rows.length-valid.length;
+      const examples=low.slice(0,5).map(r=>`${label(r.name)}: ${count(r.stock)}`).join('; ');
+      return reply(`${low.length} productos con stock bajo${examples?': '+examples:''}.${missing?` Hay ${missing} sin stock o mínimo confirmado.`:''}`,{count:low.length,unverified_count:missing});
+    }
+    if (intent==='sales_today') {
+      // Caller maps valid booked sales to 'recorded' and annulled sales to 'voided'.
+      if (rows.some(r=>!['recorded','voided'].includes(r.status))) return unavailable(intent);
+      const sales=rows.filter(r=>r.status==='recorded'), cents=sales.map(r=>Math.round(amount(r.total)*100));
+      if (cents.some(n=>!Number.isSafeInteger(n)||n<0)) return unavailable(intent);
+      const sum=cents.reduce((a,b)=>a+b,0);
+      if (!Number.isSafeInteger(sum)) return unavailable(intent);
+      return reply(`Hoy (hora de Bolivia): ${sales.length} ventas registradas por Bs ${(sum/100).toFixed(2)}. No equivale a lo cobrado.`,{count:sales.length,total_bob:sum/100});
+    }
+    if (rows.some(r=>!['pending','delivered','cancelled'].includes(r.status))) return unavailable(intent);
+    const pending=rows.filter(r=>r.status==='pending').length;
+    return reply(`${pending} pedidos mayoristas por entregar.`,{count:pending});
+  } catch {return unavailable(intent);}
+}

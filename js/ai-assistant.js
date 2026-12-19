@@ -1300,9 +1300,9 @@
   }
 
   function renderResponse(r,entry={}){
-    const source=r.engine==='external'?`<span class="nvAiAnswerSource external">IA · ${esc(r.model||'Motor externo')}</span>`:r.engine==='director'?'<span class="nvAiAnswerSource directorV830">Director operativo</span>':r.engine==='local-fallback'?'<span class="nvAiAnswerSource fallback">Respaldo local</span>':'<span class="nvAiAnswerSource local">Cálculo local</span>';
+    const source=r.engine==='supabase'?'<span class="nvAiAnswerSource local">Supabase · verificado</span>':r.engine==='unverified'?'<span class="nvAiAnswerSource fallback">Sin dato confirmado</span>':r.engine==='external'?`<span class="nvAiAnswerSource external">IA · ${esc(r.model||'Motor externo')}</span>`:r.engine==='director'?'<span class="nvAiAnswerSource directorV830">Director operativo</span>':r.engine==='local-fallback'?'<span class="nvAiAnswerSource fallback">Respaldo local</span>':'<span class="nvAiAnswerSource local">Cálculo local</span>';
     const confidence=r.confidence?`<span class="nvAiConfidence">Confianza ${esc(r.confidence)}</span>`:'';
-    return `<article class="nvAiMessage assistant" data-request-id="${esc(entry.requestId||'')}"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><div class="nvAiAnswerHead"><strong>${esc(r.title)}</strong><span>${source}${confidence}</span></div><p>${r.body||''}</p>${r.cards?`<div class="nvAiMetrics">${r.cards.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}${r.table?`<div class="nvAiTable"><div class="head"><span>Producto</span><span>Unid.</span><span>Utilidad</span><span>Margen</span></div>${r.table.map(row=>`<div>${row.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`).join('')}</div>`:''}${r.proposals?.length?`<div class="nvAiActionPanel ${r.operationalReady?'readyV829':''}"><span>${r.operationalReady?'Trabajo listo para revisión':'Acciones con confirmación'}</span><div class="nvAiActionGrid">${r.proposals.map((a,index)=>`<button class="${index===0&&r.operationalReady?'primaryV829':''}" type="button" data-ai-action="${esc(encodeURIComponent(JSON.stringify(a)))}"><b>${esc(a.label)}</b><small>${esc(a.summary||'Revisar antes de continuar')}</small></button>`).join('')}</div></div>`:''}${r.list?.length?`<ul>${r.list.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${r.diagnostic?`<div class="nvAiDiagnosticV824"><strong>Diagnóstico del motor</strong><br>${esc(r.diagnostic)}</div>`:''}${r.action&&!r.proposals?.some(a=>a.type==='open_tab'&&a.tab===r.action.tab)?`<button class="nvAiInlineAction" type="button" data-ai-tab="${esc(r.action.tab)}">${esc(r.action.label)}</button>`:''}${r.suggestions?.length?`<div class="nvAiSuggestions">${r.suggestions.map(x=>`<button type="button" data-ai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}<div class="nvAiSpeechToolsV826"><button type="button" data-ai-speak="${esc(encodeURIComponent(responseSpeechTextV826(r)))}">🔊 Escuchar</button><small>Lectura local del dispositivo · sin micrófono</small></div></div></article>`;
+    return `<article class="nvAiMessage assistant" data-request-id="${esc(entry.requestId||'')}"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><div class="nvAiAnswerHead"><strong>${esc(r.title)}</strong><span>${source}${confidence}</span></div><p>${r.body||''}</p>${r.cards?`<div class="nvAiMetrics">${r.cards.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}${r.table?`<div class="nvAiTable"><div class="head"><span>Producto</span><span>Unid.</span><span>Utilidad</span><span>Margen</span></div>${r.table.map(row=>`<div>${row.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`).join('')}</div>`:''}${r.proposals?.length?`<div class="nvAiActionPanel ${r.operationalReady?'readyV829':''}"><span>${r.operationalReady?'Trabajo listo para revisión':'Acciones con confirmación'}</span><div class="nvAiActionGrid">${r.proposals.map((a,index)=>`<button class="${index===0&&r.operationalReady?'primaryV829':''}" type="button" data-ai-action="${esc(encodeURIComponent(JSON.stringify(a)))}"><b>${esc(a.label)}</b><small>${esc(a.summary||'Revisar antes de continuar')}</small></button>`).join('')}</div></div>`:''}${r.list?.length?`<ul>${r.list.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${r.diagnostic?`<div class="nvAiDiagnosticV824"><strong>${r.readOnlyQuery?'Verificación de datos':'Diagnóstico del motor'}</strong><br>${esc(r.diagnostic)}</div>`:''}${r.action&&!r.proposals?.some(a=>a.type==='open_tab'&&a.tab===r.action.tab)?`<button class="nvAiInlineAction" type="button" data-ai-tab="${esc(r.action.tab)}">${esc(r.action.label)}</button>`:''}${r.suggestions?.length?`<div class="nvAiSuggestions">${r.suggestions.map(x=>`<button type="button" data-ai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}<div class="nvAiSpeechToolsV826"><button type="button" data-ai-speak="${esc(encodeURIComponent(responseSpeechTextV826(r)))}">🔊 Escuchar</button><small>Lectura local del dispositivo · sin micrófono</small></div></div></article>`;
   }
   function renderEntry(entry){
     if(entry.role==='user') return `<article class="nvAiMessage user" data-ai-entry="${esc(entry.id)}" data-request-id="${esc(entry.requestId||'')}"><div class="nvAiBubble">${esc(entry.text)}</div></article>`;
@@ -1390,7 +1390,17 @@
       const mode=options.localOnly?'analyze':effectiveDirectorModeV830(q);
       const mayUseExternal=!options.localOnly&&externalEngineAllowed();
       const deterministic=mode==='operate'?directorOperationalResponseV830(q):null;
-      if(deterministic){
+      let live=null, attemptedLive=false;
+      if(!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
+        try{live=await withTimeout(window.nv12AskBusinessV131(q),6000);}
+        catch(_){attemptedLive=true;}
+      }
+      if(live&&live.intent!=='unsupported'&&typeof live.answer==='string'){
+        const verified=live.source==='supabase'&&typeof live.checked_at==='string'&&Number.isFinite(Date.parse(live.checked_at));
+        const titles={sales_today:'Ventas de hoy',low_stock:'Stock bajo',product_stock:'Stock por producto',wholesale_pending:'Pedidos por entregar',clarify:'Necesito un detalle'};
+        const checked=verified?new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(live.checked_at)):'';
+        response={title:titles[live.intent]||'Consulta del negocio',body:esc(live.answer),engine:verified?'supabase':live.intent==='clarify'?'local':'unverified',readOnlyQuery:true,diagnostic:verified?'Consultado en Supabase a las '+checked+' (hora de Bolivia).':'',suggestions:(Array.isArray(live.matches)?live.matches:[]).slice(0,6).filter(x=>x&&x.name).map(x=>'Stock de '+(x.sku?'SKU '+x.sku:x.name))};
+      } else if(deterministic){
         // Las operaciones se preparan de inmediato con datos locales verificables. Gemini no puede bloquear el flujo.
         response=deterministic;
       } else if(mode==='analyze'){
@@ -1408,11 +1418,17 @@
         }
       }
       if(pendingRequestId!==requestId||!adminAllowed()||requestActor!==userKey())return;
-      response=enrichResponse(response,q);
+      if(!response.readOnlyQuery){
+        response=enrichResponse(response,q);
+        if(attemptedLive&&response.engine!=='external'){
+          response.engine='local-fallback';
+          response.diagnostic=['No pude consultar Supabase en vivo. Esto usa la copia disponible en el dispositivo, no confirma el dato actual.',response.diagnostic].filter(Boolean).join(' ');
+        }
+      }
       if(mode==='analyze'){response.operationalReady=false;response.proposals=(response.proposals||[]).filter(a=>['open_tab','open_backorders','open_receipt'].includes(a.type));}
       response.directorMode=mode;
       const evidence=window.NVCoreSyncEvidence;
-      if(!navigator.onLine||!evidence||evidence.userId!==window.AppState?.session?.userId||Date.now()-evidence.confirmedAt>300000){response.diagnostic=[response.diagnostic,'La copia local no tiene sincronización central reciente confirmada. Verifica los importes antes de operar.'].filter(Boolean).join(' ');}
+      if(!response.readOnlyQuery&&(!navigator.onLine||!evidence||evidence.userId!==window.AppState?.session?.userId||Date.now()-evidence.confirmedAt>300000)){response.diagnostic=[response.diagnostic,'La copia local no tiene sincronización central reciente confirmada. Verifica los importes antes de operar.'].filter(Boolean).join(' ');}
       addEntry({role:'assistant',response,requestId,at:Date.now()});
       renderThreadPanelV825();
       const primaryWork=response.operationalReady&&response.proposals?.[0]?response.proposals[0]:null;
@@ -1441,7 +1457,9 @@
     const rec=recommendations(); box.innerHTML=rec.length?rec.map(x=>`<button type="button" class="${esc(x.level)}" data-ai-q="${esc(x.question)}"><span></span><div><strong>${esc(x.title)}</strong><small>${esc(x.detail)}</small></div><b>›</b></button>`).join(''):'<p class="nvAiNoRec">Sin alertas prioritarias con los datos actuales.</p>'; bindInline(box);
     const topics=document.getElementById('nvAiTopicTabs'); if(topics){ topics.innerHTML=['Resumen','Ventas','Clientes','Inventario','Producción','Cobranzas','Descuentos','Control'].map(x=>`<button type="button" data-ai-q="${x==='Resumen'?'Dame un resumen':x==='Ventas'?'Analiza las ventas':x==='Clientes'?'¿Qué clientes requieren seguimiento?':x==='Inventario'?'¿Tengo stock crítico?':x==='Producción'?'¿Qué debo producir?':x==='Cobranzas'?'¿Qué cuentas están vencidas?':x==='Control'?'Dame la evaluación operativa':'Simular descuento del 5%'}">${x}</button>`).join(''); bindInline(topics); }
   }
+  let cleanupAiDictationV131=null;
   function buildAssistantPage(){
+    cleanupAiDictationV131?.();
     const {st,cs,ss}=statsSnapshot();
     const main=document.getElementById('mainArea');
     main.innerHTML=`<section class="nvAiPage nvAiPageV825 nvAiChatFirstV131">
@@ -1455,10 +1473,10 @@
           <div class="nvAiDirectorModesV830"><span>Modo</span><button type="button" data-ai-mode-v830="auto">Automático</button><button type="button" data-ai-mode-v830="operate">Preparar operación</button><button type="button" data-ai-mode-v830="analyze">Analizar</button><small id="nvAiModeLabelV830">Automático</small></div><div class="nvAiEngineBar"><button type="button" id="nvAiEngineBadge" class="nvAiEngineBadge ${engineClass()}"><i></i><span>${esc(engineLabel())}</span></button><small id="nvAiUsage">${engineState.usage?`${engineState.usage.used}/${engineState.usage.limit} consultas hoy`:'Modo local seguro'}</small><button type="button" id="nvAiAdminCenterV840" class="nvAiAdminCenterButtonV840">Centro <b id="nvAiAdminCenterCountV840">${readActionHistory().filter(x=>x.status==='pending').length+controlAlertsV832().length+readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></button><button type="button" id="nvAiOpenActions">Trabajos <b id="nvAiActionCount">${readActionHistory().filter(x=>x.status==='pending').length}</b></button><button type="button" id="nvAiControlV832">Control <b id="nvAiControlCountV832">${controlAlertsV832().length+readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></button><button type="button" id="nvAiCheckEngine">Comprobar</button><button type="button" id="nvAiRecoverV831">Recuperar</button></div>
           <div class="nvAiExecutiveStripV834"><span>Centro administrativo</span><strong>${esc(executiveOverviewV834().title)}</strong><button type="button" id="nvAiExecutiveOpenV834">Ver prioridades</button></div><div class="nvAiContext"><span>Analizando</span><strong id="nvAiContextLabel">${esc(assistantContext.label)}</strong><small>Datos empresariales autorizados · ninguna operación se ejecuta sin revisión</small></div>
           <section class="nvAiDashboardV824 ${dashboardCollapsedV824()?'collapsed':''}" id="nvAiDashboardV824"><button type="button" class="nvAiDashboardToggleV824" id="nvAiDashboardToggleV824"><span>Panel gerencial <small id="nvAiDashboardStateV824">${dashboardCollapsedV824()?'Mostrar':'Ocultar'}</small></span><b id="nvAiDashboardArrowV824">${dashboardCollapsedV824()?'⌄':'⌃'}</b></button><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b></div><div><small>Seguimientos</small><b id="nvAiStatFollow">${cs.inactive.length}</b></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
-          <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas locales rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos de representantes están pendientes?">Pedidos</button></div>
+          <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos mayoristas están por entregar?">Pedidos</button></div>
           </dialog>
           <div class="nvAiFeed" id="nvAiFeed" aria-live="polite"></div><button type="button" class="nvAiJumpLatestV824" id="nvAiJumpLatestV824" aria-label="Ir al mensaje más reciente">↓</button>
-          <div class="nvAiComposer"><textarea id="nvAiInput" rows="1" placeholder="Escribe tu consulta…"  aria-label="Consulta para el asistente" data-nv-no-dirty="true"></textarea><button id="nvAiSend" type="button" aria-label="Enviar">➤</button></div>
+          <div class="nvAiComposer"><textarea id="nvAiInput" rows="1" placeholder="Escribe tu consulta…"  aria-label="Consulta para el asistente" data-nv-no-dirty="true"></textarea><button id="nvAiMicV131" type="button" aria-label="Dictar consulta" title="Dictar consulta"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="8.5" y="2.5" width="7" height="13" rx="3.5"/><path d="M5.5 11.5v1a6.5 6.5 0 0 0 13 0v-1M12 19v3m-3 0h6"/></svg></button><button id="nvAiSend" type="button" aria-label="Enviar">➤</button></div><small id="nvAiMicStatusV131" class="nvAiMicStatusV131" role="status" aria-live="polite"></small>
         </div>
       </div>
     </section>`;
@@ -1503,10 +1521,19 @@
     fitChat();
     if(viewport){
       viewport.addEventListener('resize',fitChat);
-      new MutationObserver((_,o)=>{if(!chatPage.isConnected){viewport.removeEventListener('resize',fitChat);o.disconnect();}}).observe(main,{childList:true});
+      new MutationObserver((_,o)=>{if(!chatPage.isConnected){viewport.removeEventListener('resize',fitChat);mountedDictation?.();if(cleanupAiDictationV131===mountedDictation)cleanupAiDictationV131=null;o.disconnect();}}).observe(main,{childList:true});
     }
 
     aiInput.value=readComposerDraft();
+    cleanupAiDictationV131=window.NVAIDictation?.mount({
+      button:document.getElementById('nvAiMicV131'),input:aiInput,status:document.getElementById('nvAiMicStatusV131'),language:'es-BO'
+    })||null;
+    if(!cleanupAiDictationV131)document.getElementById('nvAiMicV131').onclick=()=>{
+      document.getElementById('nvAiMicStatusV131').textContent='Usa el micrófono del teclado para dictar.';
+      aiInput.focus();
+    };
+
+    const mountedDictation=cleanupAiDictationV131;
     aiInput.addEventListener('input',()=>{saveComposerDraft(aiInput.value);autoGrowComposerV831(aiInput);});
     autoGrowComposerV831(aiInput);
     aiInput.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ask(); } });

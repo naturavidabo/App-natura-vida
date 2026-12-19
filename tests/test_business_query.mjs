@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import {answerBusinessQuery as ask,boliviaDayBounds,parseBusinessQuery} from '../supabase/functions/nv-agent/business-query.mjs';
+const now=new Date('2026-12-19T03:30:00Z');
+const checkedAt='2026-12-19T03:29:57Z';
+const complete=rows=>({rows,complete:true,checkedAt});
+const inventory=[
+  {id:'a',name:'Aceite de coco de 100 ml',sku:'COCO100',stock:0,minStock:2},
+  {id:'b',name:'Aceite de coco de 1000 ml',sku:'COCO1000',stock:9,minStock:2},
+  {id:'c',name:'Crema',sku:'CREMA',stock:null,minStock:2},
+];
+const calls=[];
+const adapter={
+  async inventory(){calls.push('inventory');return complete(inventory);},
+  async salesToday(bounds){calls.push(bounds);return complete([{id:'s1',total:'43.05',status:'recorded'},{id:'s2',total:100,status:'voided'},{id:'s3',total:3.90,status:'recorded'}]);},
+  async wholesalePending(){calls.push('wholesale');return complete([{id:'w1',status:'pending'},{id:'w2',status:'cancelled'},{id:'w3',status:'delivered'}]);},
+};
+const q=(query,a=adapter)=>ask(query,a,{now});
+assert.equal(parseBusinessQuery('aumentar treinta frascos de 100 ml'),null);
+assert.equal((await q('aumentar treinta frascos de 100 ml')).source,null);
+assert.equal(calls.length,0);
+assert.equal((await q('¿Stock de COCO100?')).stock,0);
+assert.equal((await q('Stock de Crema')).stock,null);
+assert.deepEqual((await q('Stock de aceite 100 ml')).matches,[{name:'Aceite de coco de 100 ml',sku:'COCO100'}]);
+assert.equal((await q('Stock de 100 ml')).intent,'clarify');
+assert.equal((await q('Stock bajo')).count,1);
+assert.equal((await q('Stock bajo')).unverified_count,1);
+const sales=await q('Cuánto vendimos hoy');
+assert.equal(sales.total_bob,46.95);
+assert.equal(sales.checked_at,'2026-12-19T03:29:57.000Z');
+assert.equal(sales.source,'supabase');
+assert.deepEqual(calls.at(-1),{from:'2026-12-18T04:00:00.000Z',to:'2026-12-19T04:00:00.000Z'});
+assert.equal(boliviaDayBounds(new Date('2026-12-19T04:00:00Z')).from,'2026-12-19T04:00:00.000Z');
+assert.equal((await q('Pedidos mayoristas por entregar')).count,1);
+assert.equal((await q('Pedidos pendientes',{wholesalePending:async()=>complete([])})).count,0);
+assert.equal((await q('Pedidos pendientes',{wholesalePending:async()=>({rows:[],checkedAt,complete:false})})).source,null);
+assert.equal((await q('Ventas de hoy',{salesToday:async()=>{throw new Error('credential');}})).source,null);
+assert.equal((await q('Ventas de hoy',{salesToday:async()=>complete([{id:'bad',total:null,status:'recorded'}])})).source,null);
+assert.equal((await q('Ventas de hoy y stock bajo')).intent,'clarify');
+console.log('Business query: exact/ambiguous product, zero/unknown, Bolivia midnight, totals, orders, degradation and operation separation OK.');

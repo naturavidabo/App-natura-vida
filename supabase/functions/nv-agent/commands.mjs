@@ -1,5 +1,9 @@
 // Interpretación determinista: no servicios de IA, no coincidencias aproximadas automáticas.
 const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ').replace(/(\d)\s*ml\b/g,'$1 ml');
+const spokenMl = {sesenta:60,cien:100,ciento:100,doscientos:200,trescientos:300,cuatrocientos:400,quinientos:500,seiscientos:600,setecientos:700,ochocientos:800,novecientos:900,mil:1000};
+export function normalizePresentation(value){
+ return norm(value).replace(/\b(\d+|sesenta|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)\s*(?:ml|mililitros?)\b/g,(_,amount)=>(spokenMl[amount]??amount)+' ml');
+}
 const additive='(?:agrega|agregar|agregale|anade|anadir|anadele|aumenta|aumentar|aumentale|incrementa|incrementar|incrementale|suma|sumar|sumale|sube|subir|subele)';
 const singles=['cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciseis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidos','veintitres','veinticuatro','veinticinco','veintiseis','veintisiete','veintiocho','veintinueve'];
 const tens=['treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
@@ -11,7 +15,7 @@ const deltaSuffix=new RegExp('^'+additive+' (?:el )?stock (?:del|de la|de) (.+?)
 const adjustment=new RegExp('^(?:(?:deja|dejalo|dejala|fija|fijalo|pon|ponlo|ponle|ajusta|ajustalo)\\b|'+additive+' (?:el )?stock (?:del|de la|de) .+ a ('+quant+')(?: unidad(?:es)?)?$)');
 const beginsAdditive=new RegExp('^'+additive+'\\b');
 const bareQuantity=new RegExp('^'+additive+' '+quant+'(?: '+unitWord+')?$');
-const cleanInstruction=text=>norm(text).replace(/^por favor,? /,'').replace(/,? por favor[.!]?$/,'').replace(/[.!]$/,'');
+const cleanInstruction=text=>norm(text).replace(/^por favor,? /,'').replace(/,? por favor[.!]?$/,'').replace(/[.!]$/,'').replace(new RegExp('^('+additive+') (?:a(?:l)? inventario|en (?:el )?inventario),?\\s+'),'$1 ');
 function quantityValue(raw){
  if(/^\d+$/.test(raw))return Number(raw);
  if(['un','una'].includes(raw))return 1;
@@ -24,6 +28,7 @@ function quantityValue(raw){
  return tensIndex<0?NaN:(tensIndex+3)*10+(unit?quantityValue(unit):0);
 }
 function validProductWording(name){
+ name=normalizePresentation(name);
  if(/^sku\s*:?\s+[a-z0-9._/-]+$/.test(name)||/^sku\s*:[a-z0-9._/-]+$/.test(name))return true;
  if(!name||name.length>144||!/^[a-z0-9][a-z0-9 .%/_-]*$/.test(name))return false;
  if(/\b(?:no|pero|salvo|menos|ademas|precio|stock|existencias|bolivianos|bs|unidad(?:es)?|y|o)\b/.test(name))return false;
@@ -58,13 +63,13 @@ export function commandGuidance(text){
 }
 export function proposal(command,rows,selectedId=null){
  if(!command)return {question:'Escribe un cambio de precio público en Bs o un ingreso de unidades al stock, con nombre exacto o SKU.'};
- const query=norm(command.query).replace(/^sku\s*[: ]\s*/,'');
- const exact=rows.filter(p=>norm(p.name)===query||(p.sku&&norm(p.sku)===query));
+ const query=normalizePresentation(command.query).replace(/^sku\s*[: ]\s*/,'');
+ const exact=rows.filter(p=>normalizePresentation(p.name)===query||(p.sku&&norm(p.sku)===query));
  // Sugerencias sólo para que el administrador elija; jamás se aplican automáticamente.
  const suggested=query.replace(new RegExp('\\bde ('+quant+')(?: (?:mililitros?|ml))?$'),'de $1')
   .replace(new RegExp('\\bde ('+quant+')$'),(_,q)=>'de '+quantityValue(q));
  const tokens=suggested.split(' ').filter(t=>!['de','del','la','el'].includes(t));
- const candidates=exact.length?exact:rows.filter(p=>tokens.every(t=>/^\d+$/.test(t)?norm(p.name).split(/[^a-z0-9]+/).includes(t):norm(p.name+' '+(p.sku||'')).includes(t)));
+ const candidates=exact.length?exact:rows.filter(p=>tokens.every(t=>/^\d+$/.test(t)?normalizePresentation(p.name).split(/[^a-z0-9]+/).includes(t):normalizePresentation(p.name+' '+(p.sku||'')).split(/[^a-z0-9]+/).includes(t)));
  const p=selectedId?candidates.find(x=>x.id===selectedId):exact.length===1?exact[0]:null;
  if(!p)return {question:candidates.length?'Confirma cuál producto exacto deseas modificar.':'No encontré un producto exacto. Escribe su nombre o SKU.',choices:candidates.slice(0,30).map(x=>({id:x.id,name:x.name,sku:x.sku||''}))};
  const current=command.kind==='price'?p.public_price:p.stock;

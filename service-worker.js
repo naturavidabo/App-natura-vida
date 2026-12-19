@@ -12,7 +12,7 @@ const APP_SHELL = [
   './index.html','./js/app-update.js','./js/lazy-assets.js','./js/app.js','./js/auth.js','./js/clients.js','./js/db.js','./js/inbox.js','./js/inbox-push.js',
   './js/pricegroups.js','./js/products.js','./js/sales.js','./js/settings.js','./js/state.js','./js/financial-core.js','./js/commercial-rules-core.js',
   './js/supabase-config.js','./js/supabase-sync.js','./js/ui-helpers.js','./js/commercial-cloud.js','./js/commercial-core.js','./js/stability.js',
-  './js/offline-continuity.js','./js/navigation-shell.js','./js/ai-loader.js','./js/tech-supervisor.js','./js/agent-center.js','./js/agent-orchestrator.js','./js/intelligent-workspace.js','./manifest.json',
+  './js/offline-continuity.js','./js/navigation-shell.js','./js/ai-dictation.js','./js/ai-loader.js','./js/tech-supervisor.js','./js/agent-center.js','./js/agent-orchestrator.js','./js/intelligent-workspace.js','./manifest.json',
 ];
 
 const OPTIONAL_APP_ASSETS = [
