@@ -42,6 +42,7 @@
   }
 
   function updateCloudStatusBadgeV7(status) {
+    if (window.NV805OfflineContinuity?.updateConnectionBadge) return window.NV805OfflineContinuity.updateConnectionBadge();
     const badge = document.getElementById('cloudStatusBadge');
     if (!badge) return;
     const state = !navigator.onLine ? 'offline' : ((status && status.state) || 'connecting');

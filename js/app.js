@@ -1,6 +1,7 @@
 /* app.js — Router principal, navegación inferior, dashboard comercial y reportes base. */
 
 function updateCloudStatusBadge(status) {
+    if (window.NV805OfflineContinuity?.updateConnectionBadge) return window.NV805OfflineContinuity.updateConnectionBadge();
   const badge = document.getElementById('cloudStatusBadge');
   if (!badge) return;
   const state = (status && status.state) || (!navigator.onLine ? 'offline' : 'connecting');

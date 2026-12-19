@@ -377,7 +377,7 @@
 
   Object.assign(window, {
     NV805OfflineContinuity: {
-      init, readDraft, saveCurrentDraft, clearDraft, clearSensitiveLocalContinuityV101, applyDraftToVisibleForm,
+      init, updateConnectionBadge: updateBanner, readDraft, saveCurrentDraft, clearDraft, clearSensitiveLocalContinuityV101, applyDraftToVisibleForm,
       openDraftReview, openContinuityCenter, readSnapshot, makeReadonlySnapshot,
       getLastSync, setLastSync, shouldTrackDirtyFieldV840, hasMeaningfulDirtyFormV840, clearMeaningfulDirtyV840
     },

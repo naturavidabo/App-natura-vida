@@ -3386,3 +3386,7 @@ dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-
 .nv131OrdersSelector button[aria-pressed="true"]{background:#e4f3e6!important;color:#064b35!important;border-color:#a3c8ac!important}
 .nv131RepOrdersHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px;flex-wrap:wrap}.nv131RepOrdersHeading h2{font-size:1rem;margin:0}
 #nv131OrdersPanel .histitem .r{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}#nv131OrdersPanel .histitem .r button{font-size:.72rem;min-height:40px} 
+
+/* Mantener la cápsula quieta; el texto conserva el estado real de red. */
+#cloudStatusBadge.nv807ConnectionCapsule{min-inline-size:min(92px,24vw);transition:none!important;animation:none!important}
+#cloudStatusBadge.nv807ConnectionCapsule span{animation:none!important;transition:none!important}

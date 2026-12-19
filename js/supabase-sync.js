@@ -571,6 +571,15 @@ function isOnlineConfigured() {
 let _cloudConnectionPendingTimer = null;
 let _cloudConnectionPending = null;
 const CLOUD_TRANSIENT_VISUAL_DELAY_MS = 650;
+let _realtimeConnectionGenerationV131 = 0;
+
+function markCloudConnectionAttemptV131(detail) {
+  // A routine verification is not a loss of the connection already confirmed.
+  // An existing error remains visible until a server response confirms recovery.
+  if (CloudConnection.state === 'online' || CloudConnection.state === 'error' ||
+      _cloudConnectionPending?.state === 'error') return;
+  setCloudConnectionState('connecting', detail);
+}
 
 function commitCloudConnectionStateV9(state, detail = '') {
   const nextDetail = detail || '';
@@ -795,7 +804,7 @@ function installAuthObserverV801() {
 
     if (session?.user) rememberSessionPresenceV833(session.user, event);
     if (session && session.user && ['INITIAL_SESSION','SIGNED_IN','TOKEN_REFRESHED','USER_UPDATED'].includes(event)) {
-      setCloudConnectionState('connecting', event === 'TOKEN_REFRESHED' ? 'Sesión renovada' : 'Verificando perfil');
+      markCloudConnectionAttemptV131(event === 'TOKEN_REFRESHED' ? 'Sesión renovada' : 'Verificando perfil');
       setTimeout(() => {
         getOnlineSessionProfile().then(current => {
           if (current && current.user && current.profile && window.applyOnlineSession) {
@@ -1717,7 +1726,7 @@ async function runBackgroundSyncOnce(reason = 'automatic') {
     if (!navigator.onLine) return { ok: false, message: 'Sin internet.' };
     if (!requireAuth()) return { ok: false, message: 'No hay sesión activa.' };
     if (AppState.session.pendingApproval) return { ok: true, restricted: true };
-    setCloudConnectionState('connecting', reason);
+    markCloudConnectionAttemptV131(reason);
     // V9: el arranque crítico prioriza lo necesario para Inicio, Inventario y Ventas.
     // Producción puede descargar cientos de movimientos/lotes y no debe competir
     // con el primer render; se sincroniza al entrar a su módulo.
@@ -2024,7 +2033,7 @@ async function refreshAfterEventNow(table, payload = null) {
 function scheduleRealtimeRestart(detail = 'Reconectando Realtime') {
   clearTimeout(_realtimeRestartTimer);
   if (!navigator.onLine || !requireAuth()) return;
-  setCloudConnectionState('connecting', detail);
+  markCloudConnectionAttemptV131(detail);
   _realtimeRestartTimer = setTimeout(() => {
     startRealtimeSubscriptions({ force: true });
     if (!AppState.session.pendingApproval) runBackgroundSyncOnce('reconexión').catch(() => {});
@@ -2032,6 +2041,7 @@ function scheduleRealtimeRestart(detail = 'Reconectando Realtime') {
 }
 
 function stopRealtimeSubscriptions() {
+  _realtimeConnectionGenerationV131++;
   clearTimeout(_realtimeRestartTimer);
   const sb = getSupabaseClient();
   if (sb && _realtimeChannel) sb.removeChannel(_realtimeChannel).catch(() => {});
@@ -2048,7 +2058,8 @@ function startRealtimeSubscriptions(options = {}) {
   const force = options.force === true;
   if (!force && _realtimeChannel && _realtimeChannelUserId === userId) return true;
   stopRealtimeSubscriptions();
-  setCloudConnectionState('connecting', 'Abriendo Realtime');
+  markCloudConnectionAttemptV131('Abriendo Realtime');
+  const generation = _realtimeConnectionGenerationV131;
 
   let channel = sb.channel(`nv7-main-${userId}`);
   ['products', 'representative_stock', 'representative_product_preferences', 'clients', 'sales', 'purchase_orders', 'messages', 'app_records', 'commercial_profiles', 'profile_change_requests', 'raw_materials', 'raw_material_movements', 'production_orders', 'production_batches', 'delivery_routes', 'route_stops', 'deliveries', 'geo_events', 'delivery_requests', 'representative_regional_profiles', 'regional_restock_requests', 'staff_members', 'staff_tasks', 'staff_attendance', 'labor_costs', 'staff_payments', 'business_roles', 'territory_prospects', 'territory_visits', 'territory_events', 'stock_points', 'stock_point_balances', 'stock_point_movements', 'seller_restock_requests'].forEach(table => {
@@ -2086,6 +2097,7 @@ function startRealtimeSubscriptions(options = {}) {
 
   _realtimeChannelUserId = userId;
   _realtimeChannel = channel.subscribe((status, error) => {
+    if (generation !== _realtimeConnectionGenerationV131) return;
     if (status === 'SUBSCRIBED') setCloudConnectionState('online', 'Realtime conectado');
     else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
       setCloudConnectionState('error', messageFromError(error || status));

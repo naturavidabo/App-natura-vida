@@ -59,3 +59,24 @@ assert(html.includes('En línea'));
 assert.equal(api.getLastSync(),synced,'Realtime no debe actualizar ultima sincronización');
 assert(syncSrc.includes("new CustomEvent('nv:data-synced'"),'El núcleo debe emitir la señal de datos validados');
 console.log('OK V10.1.8: conectividad real, fallos de red, reconexión sin doble sync y confirmación de datos.');
+
+// Test the actual connection renderer's state producer with a controllable clock.
+const block=syncSrc.slice(syncSrc.indexOf('let _cloudConnectionPendingTimer'),syncSrc.indexOf('function getSupabaseClient()'));
+let timer=0;
+const jobs=new Map(), fired=[];
+const cloud={state:'online',detail:'previous confirmed'};
+const connection=new Function('CloudConnection','navigator','window','CustomEvent','setTimeout','clearTimeout',
+  block+';return {attempt:markCloudConnectionAttemptV131,state:setCloudConnectionState};'
+)(cloud,{onLine:true},{dispatchEvent:e=>fired.push(e.detail.state)},class{constructor(_,o){this.detail=o.detail;}},fn=>{jobs.set(++timer,fn);return timer;},id=>jobs.delete(id));
+const tick=()=>{for(const [id,fn] of [...jobs]){jobs.delete(id);fn();}};
+connection.attempt('refresco de inventario');tick();
+assert.equal(cloud.state,'online');assert.equal(fired.length,0);
+connection.state('error','Supabase no responde');
+connection.attempt('abriendo canal');tick();
+assert.equal(cloud.state,'error');
+connection.attempt('reintento');tick();
+assert.equal(cloud.state,'error');
+connection.state('online','Respuesta confirmada');
+connection.state('offline','Sin internet');
+assert.deepEqual(fired,['error','online','offline']);
+console.log('OK: una actualización normal no hace parpadear; se conservan fallos y recuperaciones reales.');
