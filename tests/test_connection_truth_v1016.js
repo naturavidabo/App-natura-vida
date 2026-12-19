@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
-const src=fs.readFileSync(path.join(__dirname,'../js/v8-offline-continuity.js'),'utf8');
+const src=fs.readFileSync(path.join(__dirname,'../js/offline-continuity.js'),'utf8');
 const syncSrc=fs.readFileSync(path.join(__dirname,'../js/supabase-sync.js'),'utf8');
 const listeners=new Map();
 const addEventListener=(name,handler)=>{if(!listeners.has(name))listeners.set(name,[]);listeners.get(name).push(handler);};

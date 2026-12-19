@@ -1,0 +1,3 @@
+# En el entorno de prueba; nv-agent autentica sus rutas administrativas y valida HMAC de Meta.
+[functions.nv-agent]
+verify_jwt = false

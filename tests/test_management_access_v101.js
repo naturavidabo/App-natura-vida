@@ -1,11 +1,11 @@
 const fs=require('fs');
 function read(p){return fs.readFileSync(p,'utf8');}
 function assert(cond,msg){if(!cond){console.error('FAIL',msg);process.exitCode=1;}else console.log('OK',msg);}
-const shell=read('js/v7-shell.js');
-const center=read('js/v7-management-center.js');
+const shell=read('js/navigation-shell.js');
+const center=read('js/management-center.js');
 const sales=read('js/sales.js');
-const rep=read('js/v7-inventory-sales.js');
-const css=read('css/v10.css');
+const rep=read('js/inventory-sales.js');
+const css=read('css/natura.css');
 const lazy=read('js/lazy-assets.js');
 
 const routeTabs=[...center.matchAll(/\btab:\s*'([^']+)'/g)].map(m=>m[1]);

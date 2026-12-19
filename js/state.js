@@ -84,7 +84,7 @@ async function loadAllState(options = {}) {
     const [products, priceGroups, sales, clients, quotes, messages, settingsRows] = core;
     AppState.products = products.map(p => window.normalizeLegacyProduct ? normalizeLegacyProduct(p) : p);
     AppState.priceGroups = priceGroups;
-    AppState.sales = sales;
+    AppState.sales = sales.filter(sale => !(sale && sale.voided));
     AppState.clients = clients;
     AppState.quotes = quotes;
     AppState.messages = messages || [];

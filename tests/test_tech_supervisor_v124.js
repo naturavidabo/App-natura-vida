@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),fs=require('node:fs');
+const {createMonitor,summarize}=require('../js/tech-supervisor.js');
+let t=1000;const m=createMonitor(()=>t);
+assert.equal(m.record('bad','inicio','app'),false);
+m.record('js_error','inventario','products');m.record('js_error','inventario','products');m.record('resource_error','secret-phone-777777','token-private',Infinity);
+m.record('navigation_ok','vender','navigation-shell',210);m.record('navigation_slow','vender','navigation-shell',2000);m.record('navigation_denied','ajustes','navigation-shell');
+const rows=m.snapshot();assert.equal(summarize(rows).errors,3);assert.equal(summarize(rows).navigations,1);assert.equal(summarize(rows).slow,1);assert(!JSON.stringify(rows).includes('secret'));assert(!JSON.stringify(rows).includes('private'));assert.equal(rows.find(x=>x.kind==='js_error').count,2);
+rows[0].count=999;assert(!m.snapshot().some(x=>x.count===999));t+=60001;m.record('js_error','inventario','products');assert.equal(m.snapshot().filter(x=>x.kind==='js_error').length,2);
+for(let i=0;i<110;i++){t+=60001;m.record('navigation_ok','inicio','navigation-shell',1)}assert.equal(m.snapshot().length,100);m.clear();assert.equal(m.snapshot().length,0);
+const index=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('service-worker.js','utf8'),v=JSON.parse(fs.readFileSync('app-version.json')).version;assert(index.includes('js/tech-supervisor.js?v='+v));assert(sw.includes("'./js/tech-supervisor.js'"));assert(fs.readFileSync('js/navigation-shell.js','utf8').includes("observe('navigation_error')"));assert(fs.readFileSync('js/agent-center.js','utf8').includes('nv124OpenSupervisor'));
+console.log('Supervisor: agrupación, límite, privacidad, categorías, recomendaciones, aislamiento de caché.');

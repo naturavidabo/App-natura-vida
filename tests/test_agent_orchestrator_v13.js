@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict');
+const {agents,plan,financialCheck,createMemory,sanitizeMemory}=require('../js/agent-orchestrator.js');
+assert.equal(agents.length,8);assert.equal(new Set(agents.map(x=>x.id)).size,8);
+const w={source:'supabase',checked_at:'2026-12-18T12:00:00Z',products:[{stock:3,public_price:50},{stock:0,public_price:0},{stock:null,public_price:10},{stock:12,public_price:40}],counts:{web:2,whatsapp:3,errors:0,operations:4},configuration:{writes:true,web:true,whatsapp:false,meta_credentials_present:false}};
+const sales=[{total:60,amountPaid:20,clientName:'PRIVADO'},{total:100,amountPaid:110},{total:60,amountPaid:null},{total:-1,amountPaid:0},{total:50,amountPaid:50,voided:true}];
+const p=plan(w,sales,{errors:1,slow:0},5);assert.deepEqual(p.stock,{total:4,low:2,invalid:2,limit:5});assert.deepEqual(p.fin,{reviewed:4,invalid:2,unknown:1});assert.equal(p.priorities[0].id,'catalog');assert(p.priorities.some(x=>x.id==='connectors'));assert(!JSON.stringify(p).includes('PRIVADO'));
+const offline=plan(null,null,null);assert.equal(offline.stock,null);assert.equal(offline.channels.web,null);assert.equal(offline.diagnostics.local,null);assert.equal(offline.priorities[0].id,'data');
+assert.equal(plan({...w,source:'cache'},[],null).available,false);assert.equal(plan({...w,counts:{web:null,whatsapp:'2'}},[],null).channels.whatsapp,null);
+assert.deepEqual(financialCheck([{total:10,amountPaid:''},{total:10,amountPaid:false},{total:10,amountPaid:-1}]),{reviewed:3,invalid:1,unknown:2});
+const storage=new Map(),s={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+const a=createMemory(s,'project:a'),b=createMemory(s,'project:b'),c=createMemory(s,'other:a');a.set('stock',true,new Date('2026-12-18T12:00:00Z'));assert.equal(a.read().stock.status,'reviewed');assert.deepEqual(b.read(),{});assert.deepEqual(c.read(),{});assert.throws(()=>a.set('invalid',true));assert.deepEqual(sanitizeMemory({stock:{status:'reviewed',at:'invalid'},arbitrary:{status:'reviewed',at:'2026-12-18'}}),{});assert(p.priorities.some(x=>x.id==='stock'));a.set('stock',false);assert.deepEqual(a.read(),{});a.set('web',true);a.clear();assert.deepEqual(a.read(),{});
+console.log('8 especialistas, planificación, privacidad, incertidumbre y memoria aislada OK');

@@ -5,8 +5,8 @@
     try {
       const src = document.currentScript?.src ||
         document.querySelector('script[src*="js/lazy-assets.js"]')?.src || '';
-      return src ? new URL(src, window.location.href).searchParams.get('v') || '10.1.10' : '10.1.10';
-    } catch (_) { return '10.1.10'; }
+      return src ? new URL(src, window.location.href).searchParams.get('v') || '13.1.0' : '13.1.0';
+    } catch (_) { return '13.1.0'; }
   })();
   const localAssetV9 = path => path + '?v=' + encodeURIComponent(ASSET_VERSION_V9);
   const pending = new Map();
@@ -23,12 +23,16 @@
         const script = document.createElement('script');
         script.src = urls[index++];
         script.async = true;
-        script.onload = () => {
-          if (ready()) return resolve(true);
-          script.remove();
-          attempt();
+        let settled=false;
+        const finish = ok => {
+          if(settled)return; settled=true; clearTimeout(timer);
+          script.onload=script.onerror=null;
+          if(ok && ready())return resolve(true);
+          script.remove(); attempt();
         };
-        script.onerror = () => { script.remove(); attempt(); };
+        const timer=setTimeout(()=>finish(false),12000);
+        script.onload=()=>finish(true);
+        script.onerror=()=>finish(false);
         document.head.appendChild(script);
       };
       attempt();
@@ -38,8 +42,8 @@
   }
 
   function ensureLeafletCssV9() {
-    if (document.querySelector('link[data-nv-leaflet-css="1"]')) return Promise.resolve(true);
     if (pending.has('LeafletCSS')) return pending.get('LeafletCSS');
+    if (document.querySelector('link[data-nv-leaflet-css="1"]')) return Promise.resolve(true);
     const sources = [
       'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
       'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'
@@ -80,77 +84,77 @@
     // parte del arranque global, por lo que debe estar listo antes del módulo.
     await window.ensureLeafletV9();
     return loadLocalModuleV9('territorio',
-      localAssetV9('js/v8-territory.js'), () => !!window.renderTerritoryV801);
+      localAssetV9('js/territory.js'), () => !!window.renderTerritoryV801);
   };
 
   window.ensureDistributionModuleV9 = () => loadLocalModuleV9('distribucion',
-    localAssetV9('js/v7-distribution.js'), () => !!window.renderDistributionV760);
+    localAssetV9('js/distribution.js'), () => !!window.renderDistributionV760);
 
   window.ensureWorkforceModuleV9 = () => loadLocalModuleV9('personal',
-    localAssetV9('js/v7-workforce.js'), () => !!window.renderWorkforceV770);
+    localAssetV9('js/workforce.js'), () => !!window.renderWorkforceV770);
 
   window.ensureRegionalModuleV9 = () => loadLocalModuleV9('regional',
-    localAssetV9('js/v7-regional.js'), () => !!window.renderRegionalManagementV750);
+    localAssetV9('js/regional.js'), () => !!window.renderRegionalManagementV750);
 
   window.ensureGovernanceModuleV9 = () => loadLocalModuleV9('gobernanza',
-    localAssetV9('js/v8-governance.js'), () => !!window.NV804Governance);
+    localAssetV9('js/governance.js'), () => !!window.NV804Governance);
 
   window.ensureQualityModuleV9 = async () => {
     await window.ensureGovernanceModuleV9();
     return loadLocalModuleV9('calidad',
-      localAssetV9('js/v8-quality-assurance.js'), () => !!window.NV806QualityAssurance);
+      localAssetV9('js/quality-assurance.js'), () => !!window.NV806QualityAssurance);
   };
 
   window.ensureFinancialAccountsModuleV9 = () => loadLocalModuleV9('cuentas-financieras',
-    localAssetV9('js/v8-financial-accounts.js'), () => !!window.renderReceivablesV820);
+    localAssetV9('js/financial-accounts.js'), () => !!window.renderReceivablesV820);
 
   window.ensureSellerSettlementModuleV9 = () => loadLocalModuleV9('rendicion-caja',
-    localAssetV9('js/v8-seller-settlement.js'), () => !!window.renderSellerSettlementV825);
+    localAssetV9('js/seller-settlement.js'), () => !!window.renderSellerSettlementV825);
 
   window.ensureLinkedStockModuleV9 = () => loadLocalModuleV9('puntos-stock',
-    localAssetV9('js/v8-linked-stock.js'), () => !!window.renderLinkedStockV801);
+    localAssetV9('js/linked-stock.js'), () => !!window.renderLinkedStockV801);
 
   window.ensureRolesModuleV9 = async () => {
     await window.ensureLinkedStockModuleV9();
     return loadLocalModuleV9('roles-estructura',
-      localAssetV9('js/v8-roles.js'), () => !!window.renderRolesStructureV800);
+      localAssetV9('js/roles.js'), () => !!window.renderRolesStructureV800);
   };
 
   window.ensureCommercialCenterModuleV9 = () => loadLocalModuleV9('centro-comercial',
-    localAssetV9('js/v7-commercial-center.js'), () => !!window.renderCommercialCenterV730);
+    localAssetV9('js/commercial-center.js'), () => !!window.renderCommercialCenterV730);
 
   window.ensureCommercialRulesModuleV9 = () => loadLocalModuleV9('reglas-comerciales',
-    localAssetV9('js/v8-commercial-rules.js'), () => !!window.renderCommercialRulesV807);
+    localAssetV9('js/commercial-rules.js'), () => !!window.renderCommercialRulesV807);
 
   window.ensureStatsModuleV9 = () => loadLocalModuleV9('estadisticas',
-    localAssetV9('js/v7-stats.js'), () => !!window.renderCommercialStatsV7);
+    localAssetV9('js/stats.js'), () => !!window.renderCommercialStatsV7);
 
   window.ensureProfileModuleV9 = () => loadLocalModuleV9('perfil-usuarios',
-    localAssetV9('js/v7-profile-users.js'), () => !!window.renderProfileV7);
+    localAssetV9('js/profile-users.js'), () => !!window.renderProfileV7);
 
   window.ensureManagementCenterModuleV9 = () => loadLocalModuleV9('centro-gestion',
-    localAssetV9('js/v7-management-center.js'), () => !!window.renderManagementCenterV770);
+    localAssetV9('js/management-center.js'), () => !!window.renderManagementCenterV770);
 
   window.ensureLegacyFinanceModuleV9 = () => loadLocalModuleV9('finanzas-v7',
-    localAssetV9('js/v7-finance.js'), () => !!window.renderFinanceV725);
+    localAssetV9('js/finance.js'), () => !!window.renderFinanceV725);
 
   window.ensureOrdersV7ModuleV9 = () => loadLocalModuleV9('pedidos-v7',
-    localAssetV9('js/v7-orders.js'), () => !!window.renderOrderRequestV7);
+    localAssetV9('js/orders.js'), () => !!window.renderOrderRequestV7);
 
   window.ensureRepresentativeSalesModuleV9 = () => loadLocalModuleV9('inventario-ventas-v7',
-    localAssetV9('js/v7-inventory-sales.js'), () => !!window.renderRepresentativeSalesV7);
+    localAssetV9('js/inventory-sales.js'), () => !!window.renderRepresentativeSalesV7);
 
   window.ensureProductionModuleV9 = () => loadLocalModuleV9('produccion',
-    localAssetV9('js/v7-production.js'), () => !!window.renderProductionV740);
+    localAssetV9('js/production.js'), () => !!window.renderProductionV740);
 
   window.ensureCatalogPdfModuleV9 = () => loadLocalModuleV9('catalogo-pdf',
     localAssetV9('js/catalog-pdf.js'), () => !!window.openCatalogPdfOptions);
 
   window.ensureDocumentsV7ModuleV9 = () => loadLocalModuleV9('documentos-v7',
-    localAssetV9('js/v7-documents.js'), () => !!window.openV7ReceiptPreview);
+    localAssetV9('js/documents.js'), () => !!window.openV7ReceiptPreview);
 
   window.ensureIntegrationV771ModuleV9 = () => loadLocalModuleV9('integracion-v771',
-    localAssetV9('js/v7-integration-v771.js'), () => !!window.profileAvatarUrlV771);
+    localAssetV9('js/profile-delivery-integration.js'), () => !!window.profileAvatarUrlV771);
 
   window.ensureQuotesModuleV9 = () => loadLocalModuleV9('cotizaciones',
     localAssetV9('js/quotes.js'), () => !!window.renderQuotes);

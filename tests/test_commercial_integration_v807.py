@@ -3,17 +3,17 @@ from pathlib import Path
 import json, sys
 ROOT=Path(__file__).resolve().parents[1]
 read=lambda p:(ROOT/p).read_text(encoding='utf-8')
-index=read('index.html'); state=read('js/state.js'); core=read('js/v8-commercial-rules-core.js'); rules=read('js/v8-commercial-rules.js'); lazy=read('js/lazy-assets.js')
+index=read('index.html'); state=read('js/state.js'); core=read('js/commercial-rules-core.js'); rules=read('js/commercial-rules.js'); lazy=read('js/lazy-assets.js')
 products=read('js/products.js'); prices=read('js/pricegroups.js'); sales=read('js/sales.js')
-rep=read('js/v7-inventory-sales.js'); settings=read('js/settings.js'); app=read('js/app.js')
-shell=read('js/v7-shell.js'); center=read('js/v7-management-center.js'); sw=read('service-worker.js'); css=read('css/v8.css')
+rep=read('js/inventory-sales.js'); settings=read('js/settings.js'); app=read('js/app.js')
+shell=read('js/navigation-shell.js'); center=read('js/management-center.js'); sw=read('service-worker.js'); css=read('css/natura.css')
 version=json.loads(read('app-version.json'))
 checks={
  'versión 8.2.0':tuple(map(int, version.get('version','0.0.0').split('.'))) >= (10,1,8),
- 'núcleo cargado':f'js/v8-commercial-rules-core.js?v={version["version"]}' in index and f'js/v8-commercial-rules.js?v={version["version"]}' not in index,
- 'orden de carga':index.index('v8-commercial-rules-core.js') < index.index('products.js') < index.index('sales.js'),
+ 'núcleo cargado':f'js/commercial-rules-core.js?v={version["version"]}' in index and f'js/commercial-rules.js?v={version["version"]}' not in index,
+ 'orden de carga':index.index('commercial-rules-core.js') < index.index('products.js') < index.index('sales.js'),
  'interfaz diferida':'ensureCommercialRulesModuleV9' in lazy and 'ensureCommercialRulesModuleV9' in shell,
- 'módulo en caché':"'./js/v8-commercial-rules.js'" in sw,
+ 'módulo en caché':"'./js/commercial-rules.js'" in sw,
  'configuración persistente':'commercialRules' in state and 'commercialPromotions' in state,
  'costo y margen':'realCostForProductV807' in core and 'minimumPriceForProductV807' in core and 'marginPercentV807' in core,
  'descuento por rol':'roleDiscountLimits' in core and 'roleDiscountLimitV807' in core,

@@ -2,21 +2,18 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>NATURA VIDA V10.1.10 — Director Administrativo Inteligente</title>
+<title>NATURA VIDA V13.1.0 — Director Administrativo Inteligente</title>
 <meta name="theme-color" content="#064B2E">
-<link rel="manifest" href="manifest.json?v=10.1.10">
+<link rel="manifest" href="manifest.json?v=13.1.0">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/app.css?v=10.1.10">
-<link rel="stylesheet" href="css/v7.css?v=10.1.10">
-<link rel="stylesheet" href="css/v8.css?v=10.1.10">
-<link rel="stylesheet" href="css/v10.css?v=10.1.10">
+<link rel="stylesheet" href="css/natura.css?v=13.1.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0"></script>
 </head>
 <body class="nv10">
@@ -30,7 +27,7 @@
         <div class="logo nv771LogoInsignia" id="bizLogo"><span>NV</span></div>
         <div class="nv771BrandCopy">
           <div class="bizname" id="bizName">NATURA VIDA</div>
-          <div class="bizsub">Te cuida por dentro y por fuera</div>
+          <div class="bizsub">Gestión comercial</div>
         </div>
       </div>
       <div class="headerStatusGroup nv771HeaderActions">
@@ -57,7 +54,7 @@
 </div>
 
 <script>
-/* Rescate de arranque V10.1.10: sin credenciales ni escritura de datos. */
+/* Rescate de arranque V13.1.0: sin credenciales ni escritura de datos. */
 (function () {
   function mostrarErrorDeArranque(forzar) {
     const main = document.getElementById('mainArea');
@@ -88,35 +85,32 @@
     document.getElementById('dateStamp').textContent = d.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
   });
 </script>
-<script src="js/lazy-assets.js?v=10.1.10"></script>
-<script src="js/db.js?v=10.1.10"></script>
-<script src="js/ui-helpers.js?v=10.1.10"></script>
-<script src="js/state.js?v=10.1.10"></script>
-<script src="js/v8-financial-core.js?v=10.1.10"></script>
-<script src="js/v8-commercial-rules-core.js?v=10.1.10"></script>
-<script src="js/products.js?v=10.1.10"></script>
-<script src="js/pricegroups.js?v=10.1.10"></script>
-<script src="js/clients.js?v=10.1.10"></script>
-<script src="js/sales.js?v=10.1.10"></script>
+<script src="js/lazy-assets.js?v=13.1.0"></script>
+<script src="js/db.js?v=13.1.0"></script>
+<script src="js/ui-helpers.js?v=13.1.0"></script>
+<script src="js/state.js?v=13.1.0"></script>
+<script src="js/financial-core.js?v=13.1.0"></script>
+<script src="js/commercial-rules-core.js?v=13.1.0"></script>
+<script src="js/products.js?v=13.1.0"></script>
+<script src="js/pricegroups.js?v=13.1.0"></script>
+<script src="js/clients.js?v=13.1.0"></script>
+<script src="js/sales.js?v=13.1.0"></script>
 
 
-<script src="js/settings.js?v=10.1.10"></script>
-<script src="js/supabase-config.js?v=10.1.10"></script>
-<script src="js/supabase-sync.js?v=10.1.10"></script>
-<script src="js/auth.js?v=10.1.10"></script>
+<script src="js/settings.js?v=13.1.0"></script>
+<script src="js/supabase-config.js?v=13.1.0"></script>
+<script src="js/supabase-sync.js?v=13.1.0"></script>
+<script src="js/auth.js?v=13.1.0"></script>
 
 
-<script src="js/inbox.js?v=10.1.10"></script>
-<script src="js/app-update.js?v=10.1.10"></script>
-<script src="js/app.js?v=10.1.10"></script>
-<script src="js/v7-supabase.js?v=10.1.10"></script>
-<script src="js/v8-core.js?v=10.1.10"></script>
+<script src="js/inbox.js?v=13.1.0"></script>
+<script src="js/app-update.js?v=13.1.0"></script>
+<script src="js/app.js?v=13.1.0"></script>
+<script src="js/commercial-cloud.js?v=13.1.0"></script>
+<script src="js/commercial-core.js?v=13.1.0"></script>
 
-<script src="js/v8-stability.js?v=10.1.10"></script>
-<script src="js/v8-offline-continuity.js?v=10.1.10"></script>
-
-
-
+<script src="js/stability.js?v=13.1.0"></script>
+<script src="js/offline-continuity.js?v=13.1.0"></script>
 
 
 
@@ -129,8 +123,15 @@
 
 
 
-<script src="js/v7-shell.js?v=10.1.10"></script>
-<script src="js/v9-ai-bridge.js?v=10.1.10"></script>
+
+
+
+<script src="js/navigation-shell.js?v=13.1.0"></script>
+<script src="js/ai-loader.js?v=13.1.0"></script>
+<script src="js/intelligent-workspace.js?v=13.1.0"></script>
+<script src="js/tech-supervisor.js?v=13.1.0"></script>
+<script src="js/agent-center.js?v=13.1.0"></script>
+<script src="js/agent-orchestrator.js?v=13.1.0"></script>
 
 
 </body>

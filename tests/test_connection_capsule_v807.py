@@ -2,11 +2,11 @@
 from pathlib import Path
 import sys
 ROOT=Path(__file__).resolve().parents[1]
-js=(ROOT/'js/v8-offline-continuity.js').read_text(encoding='utf-8')
-css=(ROOT/'css/v8.css').read_text(encoding='utf-8')
+js=(ROOT/'js/offline-continuity.js').read_text(encoding='utf-8')
+css=(ROOT/'css/natura.css').read_text(encoding='utf-8')
 index=(ROOT/'index.html').read_text(encoding='utf-8')
 app=(ROOT/'js/app.js').read_text(encoding='utf-8')
-shell=(ROOT/'js/v7-shell.js').read_text(encoding='utf-8')
+shell=(ROOT/'js/navigation-shell.js').read_text(encoding='utf-8')
 checks={
  'usa cápsula de cabecera':"getElementById('cloudStatusBadge')" in js and 'nv807ConnectionCapsule' in js,
  'ubicada en cabecera derecha':'nv771HeaderActions' in index and 'cloudStatusBadge' in index,

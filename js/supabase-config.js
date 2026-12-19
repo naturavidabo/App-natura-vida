@@ -4,9 +4,10 @@
 
 window.NATURA_ONLINE_CONFIG = Object.freeze({
   enabled: true,
-  supabaseUrl: 'https://ptdvawqjvlsqqynqdxdy.supabase.co',
-  supabaseAnonKey: 'sb_publishable_J5qL2qkklu1tFHJyljrSbQ_VllDwxKT',
+  externalAIEnabled: false,
+  supabaseUrl: 'PEGAR_AQUI_URL_PRUEBAS',
+  supabaseAnonKey: 'PEGAR_AQUI_CLAVE_PUBLICA_PRUEBAS',
   productImagesBucket: 'product-images',
   mode: 'supabase-only-realtime',
-  version: '8.4.0'
+  version: '13.1.0'
 });

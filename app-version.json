@@ -1,8 +1,8 @@
 {
-  "version": "10.1.10",
-  "build": "2026-10-31-v10110-contraste-carrito",
-  "channel": "stable",
-  "label": "Natura Vida V10.1.10 - legibilidad de ventas y carrito",
-  "releasedAt": "2026-10-31T11:50:00-04:00",
-  "createdAt": "2026-10-31T11:50:00-04:00"
+  "version": "13.1.0",
+  "build": "2026-12-19-v13-1-0",
+  "channel": "candidate",
+  "label": "Natura Vida Intelligent Ecosystem — estabilidad y seguridad",
+  "releasedAt": "2026-12-19T02:51:49.873Z",
+  "createdAt": "2026-12-19T02:51:49.873Z"
 }

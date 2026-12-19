@@ -1,0 +1,126 @@
+import { createClient } from 'npm:@supabase/supabase-js@2.111.0';
+import { parseCommand, proposal } from './commands.mjs';
+import { uuid, orderData, publicCatalog, signatureOK, sameOrderIntent, boundedBody } from './core.mjs';
+const env=(k)=>Deno.env.get(k)||'';
+const enabled=(k)=>env(k)==='true';
+const catalogFields='id,name,category,public_price,stock';
+const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'};
+function output(status,data,origin=''){return new Response(JSON.stringify(data),{status,headers:{...headers,...(origin?{'Access-Control-Allow-Origin':origin,'Vary':'Origin'}:{})}});}
+function db(){return createClient(env('SUPABASE_URL'),env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});}
+async function checked(p){const {data,error}=await p;if(error)throw Error('DB_ERROR');return data;}
+async function admin(req,sb){const token=req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];if(!token)return null;const {data,error}=await sb.auth.getUser(token);if(error||!data.user)return null;const profile=await checked(sb.from('profiles').select('id,commercial_role,role,status').eq('id',data.user.id).maybeSingle());return profile?.commercial_role==='central_admin'&&profile.role==='administrador'&&profile.status==='activo'?profile.id:null;}
+async function catalog(sb){return await checked(sb.from('products').select(catalogFields).eq('status','active').order('name').limit(200));}
+async function quota(sb,bucket,limit){return await checked(sb.rpc('nv12_take_quota',{p_bucket:bucket,p_limit:limit}));}
+// El catálogo público se responde localmente: no envía consultas a proveedores externos.
+async function ask(question,rows){const q=String(question).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const matches=publicCatalog(rows).filter(p=>p.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().split(/\s+/).some(t=>t.length>3&&q.includes(t)));return (matches.length?matches:publicCatalog(rows)).slice(0,10).map(p=>`${p.name}: Bs ${p.price.toFixed(2)} · ${p.available?'Disponible':'Consultar disponibilidad'}`).join('\n')||'No hay productos disponibles para consultar.';}
+async function countRows(query){const {count,error}=await query;if(error||!Number.isSafeInteger(count))throw Error('DB_ERROR');return count;}
+async function commandCatalog(sb){let rows=[];for(let start=0;start<10000;start+=200){const page=await checked(sb.from('products').select('id,name,sku,category,public_price,stock').eq('status','active').order('id').range(start,start+199));rows.push(...page);if(page.length<200)return rows;}throw Error('CATALOG_TOO_LARGE');}
+Deno.serve(async req=>{
+ const url=new URL(req.url), route=url.pathname.split('/').filter(Boolean).at(-1), requestOrigin=req.headers.get('origin')||'';
+ const allowed=env('NV12_ALLOWED_ORIGINS').split(',').map(s=>s.trim()).filter(Boolean), origin=allowed.includes(requestOrigin)?requestOrigin:'';
+ const reply=(s,d)=>output(s,d,origin);
+ try{
+ if(requestOrigin&&!origin)return reply(403,{error:'Origen no autorizado'});
+ if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Vary':'Origin'}});
+ if(!enabled('NV12_ENABLED'))return reply(503,{error:'Integración no habilitada'});
+ if(route==='whatsapp'&&req.method==='GET'){if(!enabled('NV12_WHATSAPP_ENABLED'))return reply(503,{error:'WhatsApp no habilitado'});const t=env('META_VERIFY_TOKEN');return t&&url.searchParams.get('hub.mode')==='subscribe'&&url.searchParams.get('hub.verify_token')===t?new Response(url.searchParams.get('hub.challenge')||''):reply(403,{error:'Verificación rechazada'});}
+ const sb=db();
+ if(route==='catalog'&&req.method==='GET'){if(!enabled('NV12_PUBLIC_ENABLED'))return reply(503,{error:'Tienda no habilitada'});if(!await quota(sb,'catalog',120))return reply(429,{error:'Intenta más tarde'});return reply(200,{products:publicCatalog(await catalog(sb))});}
+ if(req.method!=='POST')return reply(405,{error:'Método no permitido'});
+ const bytes=await boundedBody(req);if(bytes===null)return reply(413,{error:'Solicitud demasiado grande'});
+ if(route==='whatsapp'&&!await signatureOK(env('META_APP_SECRET'),bytes,req.headers.get('x-hub-signature-256')))return reply(403,{error:'Firma inválida'});
+ let body;try{body=JSON.parse(new TextDecoder().decode(bytes));}catch{return reply(400,{error:'JSON inválido'});}if(!body||typeof body!=='object'||Array.isArray(body))return reply(400,{error:'Solicitud inválida'});
+ if(route==='whatsapp'){
+  if(!enabled('NV12_WHATSAPP_ENABLED')||!env('META_PHONE_NUMBER_ID'))return reply(503,{error:'WhatsApp no habilitado'});
+  for(const e of body.entry||[])for(const c of e.changes||[]){const v=c.value;if(String(v?.metadata?.phone_number_id)!==env('META_PHONE_NUMBER_ID'))continue;for(const m of v.messages||[]){if(typeof m.id!=='string'||typeof m.from!=='string')continue;await checked(sb.from('nv12_inbox').upsert({channel:'whatsapp',external_id:m.id,kind:'message',data:{from:m.from,text:String(m.text?.body||'[mensaje no textual]').slice(0,2000),timestamp:m.timestamp}},{onConflict:'channel,external_id',ignoreDuplicates:true}));}}
+  return reply(200,{ok:true});
+ }
+ if(route==='order-status'){
+  if(!enabled('NV12_PUBLIC_ENABLED')||!enabled('NV123_COMMERCIAL_ENABLED'))return reply(503,{error:'Seguimiento no habilitado'});
+  if(!uuid(body.request_id)||typeof body.phone!=='string'||!/^\+?[0-9 ()-]{7,22}$/.test(body.phone)||body.phone.replace(/\D/g,'').length<7)return reply(400,{error:'Referencia o teléfono inválido'});
+  if(!await quota(sb,'public:order-status',30))return reply(429,{error:'Intenta más tarde'});
+  const source=await checked(sb.from('nv12_inbox').select('id,data').eq('channel','web').eq('external_id',body.request_id).maybeSingle());
+  if(!source||String(source.data.phone).replace(/\D/g,'')!==body.phone.replace(/\D/g,''))return reply(404,{error:'Solicitud no encontrada'});
+  const ord=await checked(sb.from('nv123_orders').select('state,quote,sale_id,updated_at').eq('inbox_id',source.id).maybeSingle());
+  if(ord?.state==='sold'){const sale=await checked(sb.from('sales').select('total,payload,updated_at').eq('id',ord.sale_id).maybeSingle());if(!sale)throw Error('DB_ERROR');return reply(200,{state:sale.payload?.voided===true?'voided':'sold',total:sale.total,updated_at:sale.updated_at||ord.updated_at});}
+  return reply(200,{state:ord?.state||'pending',total:ord?ord.quote.total:source.data.total,updated_at:ord?.updated_at||null});
+ }
+ if(route==='order'||route==='chat'){
+  if(!enabled('NV12_PUBLIC_ENABLED'))return reply(503,{error:'Tienda no habilitada'});
+  if(!await quota(sb,'public:'+route,route==='chat'?5:30))return reply(429,{error:'Intenta más tarde'});
+  if(route==='order'){
+   if(!uuid(body.request_id))return reply(400,{error:'Identificador de pedido inválido'});
+   const existing=await checked(sb.from('nv12_inbox').select('data,status').eq('channel','web').eq('external_id',body.request_id).maybeSingle());
+   if(existing)return sameOrderIntent(body,existing.data)?reply(200,{received:true,request_id:body.request_id,status:existing.status,duplicate:true}):reply(409,{error:'La solicitud no coincide con el identificador. No generes otro pedido hasta verificar.'});
+  }
+  const rows=route==='order'?await commandCatalog(sb):await catalog(sb);
+  if(route==='chat'){if(!enabled('NV12_PUBLIC_AI_ENABLED')||typeof body.question!=='string'||body.question.length>500||!body.question.trim())return reply(400,{error:'Consulta no disponible'});return reply(200,{answer:await ask(body.question,rows)});}
+  let data;try{data=orderData(body,rows);}catch(e){return reply(400,{error:e.message});}
+  // No reserva ni decrementa stock. No registra venta ni cobro.
+  const result=await checked(sb.from('nv12_inbox').upsert({channel:'web',external_id:body.request_id,kind:'order',data},{onConflict:'channel,external_id',ignoreDuplicates:true}).select('id'));
+  if(!result.length){const existing=await checked(sb.from('nv12_inbox').select('data,status').eq('channel','web').eq('external_id',body.request_id).maybeSingle());if(!existing||!sameOrderIntent(body,existing.data))return reply(409,{error:'Solicitud no coincidente; verifica antes de repetir.'});return reply(200,{received:true,request_id:body.request_id,status:existing.status,duplicate:true});}
+  return reply(200,{received:true,request_id:body.request_id,status:'pending',duplicate:false});
+ }
+ const actor=await admin(req,sb);if(!actor)return reply(403,{error:'Administrador central requerido'});
+ if(!await quota(sb,'admin:'+actor,60))return reply(429,{error:'Intenta más tarde'});
+ if(route==='admin'){
+  if(body.action==='commercial_list'||body.action==='commercial_preview'||body.action==='commercial_transition'||body.action==='commercial_prepare'){
+   if(!enabled('NV123_COMMERCIAL_ENABLED'))return reply(503,{error:'Flujo comercial no habilitado'});
+   if(body.action==='commercial_list'){
+    const page=Number.isSafeInteger(body.page)&&body.page>=0&&body.page<=100?body.page:0;
+    const [sources,products]=await Promise.all([checked(sb.from('nv12_inbox').select('id,channel,kind,data,status,created_at').order('created_at',{ascending:false}).order('id').range(page*30,page*30+29)),commandCatalog(sb)]);
+    const orders=sources.length?await checked(sb.from('nv123_orders').select('*').in('inbox_id',sources.map(x=>x.id))):[];
+    return reply(200,{sources,orders,products,page});
+   }
+   if(!uuid(body.id))return reply(400,{error:'Solicitud inválida'});
+   const source=await checked(sb.from('nv12_inbox').select('id,channel,kind,data').eq('id',body.id).maybeSingle());
+   if(!source)return reply(404,{error:'Solicitud no encontrada'});
+   const ord=await checked(sb.from('nv123_orders').select('*').eq('inbox_id',body.id).maybeSingle());
+   if(body.action==='commercial_prepare'){
+    if(!enabled('NV12_WRITES_ENABLED')||ord?.state!=='confirmed')return reply(409,{error:'Confirma el pedido primero o consulta si ya se vendió'});
+    return reply(200,{order:ord,sale_id:'nv123-'+source.id});
+   }
+   let quote=null;
+   if(body.action==='commercial_preview'||body.transition==='quote'){
+    if(ord&&ord.state!=='quoted')return reply(409,{error:'El pedido ya no admite cotización'});
+    const raw=source.channel==='web'?source.data:{name:body.name,phone:source.data.from,items:body.items};
+    try{quote=orderData({name:raw.name,phone:raw.phone,items:raw.items.map(i=>({id:i.id,quantity:i.quantity})),request_id:source.id},await commandCatalog(sb));}catch(e){return reply(400,{error:'Producto, cantidad, precio, stock o datos de cliente inválidos'});}
+    if(body.action==='commercial_preview')return reply(200,{quote,revision:ord?.revision||0});
+    // La confirmación del administrador debe coincidir con la cotización que vio.
+    if(JSON.stringify(quote)!==JSON.stringify(body.quote))return reply(409,{error:'La cotización cambió. Revisa los valores nuevamente'});
+   }
+   if(body.action!=='commercial_transition'||!enabled('NV12_WRITES_ENABLED')||body.confirmed!==true||!['quote','confirm','cancel'].includes(body.transition)||!Number.isSafeInteger(body.revision)||body.revision<0)return reply(400,{error:'Operación comercial no autorizada'});
+   const {data,error}=await sb.rpc('nv123_transition',{p_actor:actor,p_id:body.id,p_action:body.transition,p_revision:body.revision,p_quote:quote});
+   if(error){if(error.code==='P0001')return reply(409,{error:'El estado, precio o stock cambió. Actualiza antes de repetir.'});throw Error('DB_ERROR');}
+   return reply(200,{order:data});
+  }
+  if(body.action==='workspace'){
+   const since=new Date(Date.now()-86400000).toISOString();
+   const [products,web,whatsapp,errors,operations]=await Promise.all([commandCatalog(sb),countRows(sb.from('nv12_inbox').select('id',{count:'exact',head:true}).eq('status','pending').eq('channel','web')),countRows(sb.from('nv12_inbox').select('id',{count:'exact',head:true}).eq('status','pending').eq('channel','whatsapp')),countRows(sb.from('nv12_diagnostics').select('id',{count:'exact',head:true}).gte('created_at',since)),countRows(sb.from('nv12_audit').select('request_id',{count:'exact',head:true}).gte('created_at',since))]);
+   return reply(200,{source:'supabase',checked_at:new Date().toISOString(),products,counts:{web,whatsapp,errors,operations},configuration:{writes:enabled('NV12_WRITES_ENABLED'),web:enabled('NV12_PUBLIC_ENABLED'),web_chat:enabled('NV12_PUBLIC_ENABLED')&&enabled('NV12_PUBLIC_AI_ENABLED'),whatsapp:enabled('NV12_WHATSAPP_ENABLED'),meta_credentials_present:['META_PHONE_NUMBER_ID','META_APP_SECRET','META_VERIFY_TOKEN','META_ACCESS_TOKEN','META_GRAPH_VERSION'].every(k=>Boolean(env(k))),external_ai:'paused',pepe:'not_verified'}});
+  }
+  if(body.action==='overview'){const [products,inbox,diagnostics,audit]=await Promise.all([catalog(sb),checked(sb.from('nv12_inbox').select('id,channel,kind,status,data,created_at').order('created_at',{ascending:false}).limit(30)),checked(sb.from('nv12_diagnostics').select('kind,component,created_at').order('created_at',{ascending:false}).limit(50)),checked(sb.from('nv12_audit').select('actor,action,detail,created_at').order('created_at',{ascending:false}).limit(20))]);return reply(200,{products,inbox,diagnostics,audit});}
+  if(body.action==='propose_command'||body.action==='propose_price'){
+   const cmd=parseCommand(body.question);return reply(200,proposal(cmd,cmd?await commandCatalog(sb):[],typeof body.selected_id==='string'?body.selected_id:null));
+  }
+  if(body.action==='apply_command'||body.action==='set_public_price'){
+   const kind=body.action==='set_public_price'?'price':body.kind;
+   const before=body.action==='set_public_price'?body.expected_price:body.before;
+   const after=body.action==='set_public_price'?body.new_price:body.after;
+   if(!enabled('NV12_WRITES_ENABLED')||body.confirmed!==true||!uuid(body.request_id)||typeof body.product_id!=='string'||!['price','stock'].includes(kind)||typeof before!=='number'||typeof after!=='number'||!Number.isFinite(before)||!Number.isFinite(after)||before<0||after<=0)return reply(400,{error:'Operación no habilitada o inválida'});
+   if(kind==='stock'&&(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||!Number.isSafeInteger(body.delta)||body.delta<=0||after-before!==body.delta))return reply(400,{error:'Ingreso de stock inválido'});
+   const {data,error}=await sb.rpc('nv12_apply_command',{p_actor:actor,p_request:body.request_id,p_product:body.product_id,p_kind:kind,p_expected:before,p_after:after});
+   if(error){if(error.code==='P0001')return reply(409,{error:'El valor cambió, el producto no está disponible o la solicitud no coincide. Consulta el estado antes de generar otra orden.'});throw Error('DB_ERROR');}
+   return reply(200,{result:data});
+  }
+  if(body.action==='command_status'&&uuid(body.request_id)){
+   const row=await checked(sb.from('nv12_audit').select('detail,action').eq('actor',actor).eq('request_id',body.request_id).maybeSingle());return reply(200,{result:row?.detail||null});
+  }
+  if(body.action==='review_inbox'&&enabled('NV12_WRITES_ENABLED')&&uuid(body.id)){const rows=await checked(sb.from('nv12_inbox').update({status:'reviewed'}).eq('id',body.id).eq('status','pending').select('id'));return reply(200,{reviewed:rows.length===1});}
+  if(body.action==='reply_whatsapp'&&enabled('NV12_WRITES_ENABLED')&&enabled('NV12_WHATSAPP_ENABLED')&&uuid(body.id)&&typeof body.text==='string'&&body.text.trim()&&body.text.length<=1000){const msg=await checked(sb.from('nv12_inbox').select('data,created_at').eq('id',body.id).eq('channel','whatsapp').maybeSingle());const ts=Number(msg?.data?.timestamp)*1000;if(!msg||!Number.isFinite(ts)||ts>Date.now()||Date.now()-ts>=86400000||!env('META_ACCESS_TOKEN')||!/^v\d+\.\d+$/.test(env('META_GRAPH_VERSION'))||!/^\d+$/.test(env('META_PHONE_NUMBER_ID')))return reply(400,{error:'Fuera de ventana de respuesta o configuración incompleta'});const r=await fetch('https://graph.facebook.com/'+env('META_GRAPH_VERSION')+'/'+env('META_PHONE_NUMBER_ID')+'/messages',{method:'POST',headers:{Authorization:'Bearer '+env('META_ACCESS_TOKEN'),'Content-Type':'application/json'},body:JSON.stringify({messaging_product:'whatsapp',to:msg.data.from,type:'text',text:{body:body.text}}),signal:AbortSignal.timeout(10000)});return reply(r.ok?200:502,{sent:r.ok});}
+  return reply(400,{error:'Acción no permitida'});
+ }
+ if(route==='diagnostics'){if(!['js_error','unhandled_rejection'].includes(body.kind)||!['app','sales','products','clients','unknown'].includes(body.component))return reply(400,{error:'Evento inválido'});await checked(sb.from('nv12_diagnostics').insert({actor,kind:body.kind,component:body.component}));return reply(200,{ok:true});}
+ return reply(404,{error:'Ruta no encontrada'});
+ }catch(e){console.error('nv-agent:',e.message==='AI_NOT_CONFIGURED'?'AI_NOT_CONFIGURED':'operation_failed');return reply(503,{error:'Operación no disponible; comprueba configuración o vuelve a consultar'});}
+});

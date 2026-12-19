@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
 
-const source = fs.readFileSync(path.join(__dirname, '../js/v8-offline-continuity.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../js/offline-continuity.js'), 'utf8');
 const authSource = fs.readFileSync(path.join(__dirname, '../js/auth.js'), 'utf8');
 const saved = new Map();
 const localStorage = {

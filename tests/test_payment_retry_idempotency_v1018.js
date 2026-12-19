@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const root=path.resolve(__dirname,'..');
-const source=fs.readFileSync(path.join(root,'js/v8-financial-accounts.js'),'utf8');
+const source=fs.readFileSync(path.join(root,'js/financial-accounts.js'),'utf8');
 const begin=source.indexOf('  function reusePaymentAttemptV1018(');
 const end=source.indexOf('\n  function openPaymentFormV820',begin);
 assert(begin>0&&end>begin,'Se debe conservar helper de reintento');
