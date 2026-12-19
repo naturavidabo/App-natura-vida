@@ -141,6 +141,22 @@ with sync_playwright() as playwright:
     assert all(fields==['action'] for fields in page.evaluate('testEngineCalls'))
     page.evaluate('window.NATURA_ONLINE_CONFIG={externalAIEnabled:false}')
     assert button.count()==0
+    page.evaluate("window.nv12IsInventoryCommand=q=>q.startsWith('Aumenta');window.nv12OpenCommand=(q,done)=>{window.finishStockFixture=()=>done({request_id:'fixture-stock-1',kind:'stock',product_name:'Aceite de prueba',before:0,after:13,available_before:-4,available_after:9},q);return true;};")
+    page.locator('#nvAiInput').fill('Aumenta trece frascos de prueba')
+    page.locator('#nvAiSend').tap()
+    page.locator('#nvAiFeed').get_by_text('Aumenta trece frascos de prueba',exact=True).wait_for()
+    assert not page.locator('#nvAiFeed').get_by_text('Guardado en Supabase',exact=True).count()
+    page.evaluate("finishStockFixture();finishStockFixture();")
+    assert page.locator('#nvAiFeed').get_by_text('Guardado en Supabase',exact=True).count()==1
+    assert '−4 unidades → 9 unidades' in page.locator('#nvAiFeed').inner_text()
+    assert page.locator('#nvAiInput').input_value()==''
+    page.get_by_role('button',name='Chats',exact=True).tap()
+    page.get_by_text('Chat actual',exact=True).wait_for()
+    page.get_by_role('button',name='Nueva conversación',exact=True).tap()
+    page.get_by_role('button',name='Chats',exact=True).tap()
+    page.get_by_role('button',name='Abrir',exact=True).first.tap()
+    assert page.locator('#nvAiFeed').get_by_text('Guardado en Supabase',exact=True).count()==1
+    print('Chats: orden y comprobante deduplicado, archivo y recuperación visibles.')
     page.get_by_role('button',name='Volver',exact=True).click()
     button.wait_for()
     for restriction in ('pendingApproval=true','sessionDegraded=true','statusCanonical="bloqueado"','commercialRole="field_seller"'):
