@@ -471,21 +471,30 @@ async function nvWhShareV131(name,rows,goBack) {
     };
   });
 }
-async function nvWhOrdersV131() {
+async function nvWhOrdersV131(host = null) {
   if(!window.isAdmin?.())return;
+  const inline=host instanceof HTMLElement;
+  const problem=message=>{
+    if(!inline)return showToast(message,'error');
+    if(!host.isConnected)return;
+    host.innerHTML=`<p role="status">${escapeHtml(message)}</p><button type="button" class="btn outline" data-wh-retry>Reintentar</button>`;
+    host.querySelector('[data-wh-retry]').onclick=()=>nvWhOrdersV131(host);
+  };
   const sb=window.getSupabaseClient?.();
-  if(!sb)return showToast('Conéctate para revisar los pedidos.','error');
+  if(!sb)return problem('Conéctate para revisar los pedidos.');
+  if(inline)host.innerHTML='<p class="loading" role="status">Cargando pedidos mayoristas…</p>';
   try{
     const {data,error}=await sb.from('nvwh_orders').select('id,name,phone,lines,status,revision,sale_id,client_id,updated_at').order('updated_at',{ascending:false}).limit(70);
     if(error)throw error;
     const orders=(data||[]).filter(x=>x.status==='pending'), closed=(data||[]).filter(x=>x.status!=='pending');
-    openSheet(`<h2>Pedidos mayoristas <button type="button" class="x" id="closeSheet" aria-label="Cerrar">×</button></h2>
+    const content=`
       <div id="nvWhOrderList">${orders.map((o,i)=>`<div class="histitem"><div class="l"><strong>${escapeHtml(o.name)}</strong><div class="meta">Pendiente de entrega y pago · ${(o.lines||[]).reduce((n,x)=>n+Number(x.qty),0)} unidades</div></div><div class="r"><button type="button" class="btn outline" data-wh-open="${i}">Abrir</button><button type="button" class="btn outline" data-wh-share="${i}">Compartir pedido</button><button type="button" class="btn outline" data-wh-drop="${i}">Cancelar</button></div></div>`).join('')||'<p>No tienes pedidos pendientes.</p>'}</div>
       ${closed.length?`<details><summary>Pedidos cerrados</summary>${closed.map(o=>`<div class="histitem"><div class="l"><strong>${escapeHtml(o.name)}</strong><small> · ${o.status==='delivered'?'Entregado y pagado':'Cancelado'}</small></div></div>`).join('')}</details>`:''}
-    `,(root,close)=>{
-      root.querySelector('#closeSheet').onclick=close;
+    `;
+    const bind=(root,close)=>{
+      if(!inline)root.querySelector('#closeSheet').onclick=close;
       root.querySelectorAll('[data-wh-share]').forEach(btn=>btn.onclick=()=>{const o=orders[Number(btn.dataset.whShare)];if(o)void nvWhShareV131(o.name,o.lines);});
-      root.querySelectorAll('[data-wh-open]').forEach(btn=>btn.onclick=()=>{
+      root.querySelectorAll('[data-wh-open]').forEach(btn=>btn.onclick=async()=>{
         const o=orders[Number(btn.dataset.whOpen)];if(!o||!Array.isArray(o.lines)||!o.lines.length)return;
         const found=o.lines.every(i=>AppState.products.some(p=>p.id===i.id&&p.status!=='archived'));
         if(!found)return showToast('Un producto ya no está disponible. No reemplacé el carrito.','error');
@@ -502,20 +511,29 @@ async function nvWhOrdersV131() {
         });
         _saleDraftV827=null;_nvWhOpen=o;window._editSaleV11=null;
         window._ckCarryV11={name:o.name,phone:o.phone,client:client||null};
-        close();renderVender();setTimeout(openCheckoutSheet,80);
+        close();
+        if(inline&&typeof window.navigateTo==='function'){await window.navigateTo('vender');if(AppState.currentTab!=='vender')return;}
+        else renderVender();
+        setTimeout(openCheckoutSheet,80);
       });
       root.querySelectorAll('[data-wh-drop]').forEach(btn=>btn.onclick=async()=>{
         const o=orders[Number(btn.dataset.whDrop)];
         if(!o||btn.disabled||!window.confirm('¿Cancelar el pedido sin cambiar el stock?'))return;
         btn.disabled=true;
         try{const {data,error}=await sb.rpc('nvwh_cancel_order',{p_id:o.id,p_revision:o.revision});if(error||data!==true)throw error||Error('No se confirmó la cancelación.');
-          if(_nvWhOpen?.id===o.id){_nvWhOpen=null;_cart={};_cartPrices={};renderVender();}
-          close();showToast('Pedido cancelado. No se movió el stock.');nvWhOrdersV131();
+          if(_nvWhOpen?.id===o.id){_nvWhOpen=null;_cart={};_cartPrices={};if(!inline)renderVender();}
+          close();showToast('Pedido cancelado. No se movió el stock.');if(!inline||host.isConnected)nvWhOrdersV131(inline?host:null);
         }catch(e){showToast(e?.message||'No se pudo cancelar.','error')}finally{btn.disabled=false;}
       });
-    });
-  }catch(e){showToast(e?.message||'No se pudieron abrir los pedidos.','error');}
+    };
+    if(inline){
+      if(!host.isConnected)return;
+      host.innerHTML=content;
+      bind(host,()=>{});
+    }else openSheet(`<h2>Pedidos mayoristas <button type="button" class="x" id="closeSheet" aria-label="Cerrar">×</button></h2>${content}`,bind);
+  }catch(e){problem(e?.message||'No se pudieron abrir los pedidos.');}
 }
+window.renderWholesaleOrdersV131=nvWhOrdersV131;
 
 async function nvWhSaveV131(operation,name,phone,rows) {
   const sb=window.getSupabaseClient?.();
@@ -544,7 +562,11 @@ function bindSalesToolboxV770() {
   $('#salesCatalogV770')?.addEventListener('click', async () => { try { if (window.ensureCatalogPdfModuleV9) await ensureCatalogPdfModuleV9(); if (!window.openCatalogPdfOptions) throw Error('Catálogo no disponible'); openCatalogPdfOptions(); } catch (_) { showToast('No se pudo abrir el catálogo. Reintenta cuando tengas conexión.', 'error'); } });
   $('#salesCollectV770')?.addEventListener('click', () => window.navigateTo && navigateTo('por-cobrar'));
   $('#salesRecentV11')?.addEventListener('click', () => openRecentSalesSheetV11());
-  $('#nvWhOrders')?.addEventListener('click',nvWhOrdersV131);
+  $('#nvWhOrders')?.addEventListener('click',async()=>{
+    try{if(!window.openWholesaleOrdersHubV131&&window.ensureOrdersV7ModuleV9)await window.ensureOrdersV7ModuleV9();}catch(_){}
+    if(window.openWholesaleOrdersHubV131&&typeof window.navigateTo==='function')return window.openWholesaleOrdersHubV131();
+    return nvWhOrdersV131();
+  });
   $('#nv11BackorderChip')?.addEventListener('click', openBackordersSheetV11);
 }
 

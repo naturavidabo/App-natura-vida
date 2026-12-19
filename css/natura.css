@@ -3380,3 +3380,9 @@ dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-
 .nvWhatsAppChoiceV131>a{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;margin:5px 0;border:1px solid #d4e7d9;border-radius:12px;color:#075238;background:#f2faf4;text-decoration:none;font-weight:700}
 .nvWhatsAppChoiceV131>a.nvWhatsAppWebV131{background:#fff;font-size:.8rem}
 .nvMapWhatsAppV131 svg{width:18px;height:18px}
+
+.nv131OrdersSelector{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 16px}
+.nv131OrdersSelector button{white-space:normal;min-width:0}
+.nv131OrdersSelector button[aria-pressed="true"]{background:#e4f3e6!important;color:#064b35!important;border-color:#a3c8ac!important}
+.nv131RepOrdersHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px;flex-wrap:wrap}.nv131RepOrdersHeading h2{font-size:1rem;margin:0}
+#nv131OrdersPanel .histitem .r{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}#nv131OrdersPanel .histitem .r button{font-size:.72rem;min-height:40px} 

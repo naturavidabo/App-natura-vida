@@ -225,7 +225,7 @@
     }
     if (tab === 'compra' || tab === 'pedidos') {
       try {
-        if (navigator.onLine && window.fetchAndCachePurchaseOrders) await fetchAndCachePurchaseOrders().catch(() => {});
+        if (tab === 'compra' && navigator.onLine && window.fetchAndCachePurchaseOrders) await fetchAndCachePurchaseOrders().catch(() => {});
         if (window.ensureOrdersV7ModuleV9) await ensureOrdersV7ModuleV9();
       } catch (_) {
         if (requestId === navigationRequestV9) observe('navigation_error');

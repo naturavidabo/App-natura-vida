@@ -179,12 +179,25 @@
     return `${['submitted','modified','approved_pending_payment'].includes(order.status) ? `<button class="btn sm outline v7AdminEditOrder" data-id="${order.id}">${order.status === 'approved_pending_payment' ? 'Modificar antes del pago' : 'Revisar / modificar'}</button>` : ''}${['submitted','modified'].includes(order.status) ? `<button class="btn sm v7ApproveOrder" data-id="${order.id}">Aprobar</button>` : ''}${order.status === 'approved_pending_payment' ? `<button class="btn sm outline v7PaymentAdminOrder" data-id="${order.id}">Orden de pago</button><button class="btn sm v7ConfirmPayment" data-id="${order.id}">Confirmar pago</button>` : ''}<button class="btn sm ghost dangerText v7RejectOrder" data-id="${order.id}">Rechazar</button>`;
   }
 
-  async function renderAdminOrdersInboxV7() {
+  let ordersHubChoiceV131=null;
+  window.openWholesaleOrdersHubV131=()=>{ordersHubChoiceV131='wholesale';return window.navigateTo('pedidos');};
+  async function renderAdminOrdersInboxV7(choice = null) {
     $('#fabAdd').classList.add('hidden');
+    const main=$('#mainArea'), central=!!window.isAdmin?.()&&typeof window.renderWholesaleOrdersV131==='function';
+    const selected=central?(choice||ordersHubChoiceV131||'wholesale'):'representatives';
+    ordersHubChoiceV131=null;
+    main.innerHTML=`<section class="v7PageHead v7AdminOrdersHead"><div><h1>Pedidos y cobros</h1></div></section>
+    ${central?`<div class="nv131OrdersSelector" role="group" aria-label="Tipo de pedido"><button class="btn outline" type="button" data-order-kind="wholesale" aria-pressed="${selected==='wholesale'}">Clientes mayoristas</button><button class="btn outline" type="button" data-order-kind="representatives" aria-pressed="${selected==='representatives'}">Representantes</button></div>`:''}
+    <section id="nv131OrdersPanel" aria-label="${selected==='wholesale'?'Clientes mayoristas':'Representantes'}"></section>`;
+    main.querySelectorAll('[data-order-kind]').forEach(btn=>btn.onclick=()=>{if(btn.dataset.orderKind!==selected){void renderAdminOrdersInboxV7(btn.dataset.orderKind);main.querySelector('[data-order-kind][aria-pressed="true"]')?.focus();}});
+    const host=main.querySelector('#nv131OrdersPanel');
+    if(selected==='wholesale')return window.renderWholesaleOrdersV131(host);
+    host.innerHTML='<p class="loading" role="status">Cargando pedidos de representantes…</p>';
     await refreshOrdersV7().catch(() => {});
     const orders = (await currentOrders()).sort((a,b)=>b.createdAt-a.createdAt);
-    $('#mainArea').innerHTML = `
-      <section class="v7PageHead v7AdminOrdersHead"><div><span class="v7Eyebrow">Compras de representantes</span><h1>Pedidos y cobros</h1><p>Revisa, modifica, aprueba y confirma pagos al contado.</p></div><button class="btn" id="v7DirectSaleBtn">+ Venta directa</button></section>
+    if(!host.isConnected)return;
+    host.innerHTML = `
+      <div class="nv131RepOrdersHeading"><h2>Compras de representantes</h2><button class="btn" id="v7DirectSaleBtn">+ Venta a representante</button></div>
       <section class="v7MetricGrid compact"><article class="v7MetricCard"><span>Nuevos</span><strong>${orders.filter(o=>['submitted','modified'].includes(o.status)).length}</strong></article><article class="v7MetricCard"><span>Pendientes de pago</span><strong>${orders.filter(o=>o.status==='approved_pending_payment').length}</strong></article><article class="v7MetricCard primary"><span>Pagados</span><strong>${orders.filter(o=>o.status==='paid').length}</strong></article></section>
       <section class="v7AdminOrderList">${orders.map(order => { const [label,tone]=statusMeta(order.status); return `<article class="v7AdminOrderCard ${tone}"><div class="v7OrderTop"><div><span class="v7DocNumber">${escapeHtml(order.orderNumber || 'Pedido')}</span><strong>${escapeHtml(order.representativeName || 'Representante')}</strong><small>${fmtDateTime(order.createdAt)} · ${order.source === 'admin_direct' ? 'Venta directa' : 'Pedido online'}</small></div><span class="v7Status ${tone}">${escapeHtml(label)}</span></div><div class="v7OrderItems">${(order.items||[]).map(i=>`<span>${escapeHtml(i.productName)} <b>× ${i.qty}</b> · ${fmtMoney(i.subtotal)}</span>`).join('')}</div>${order.note?`<div class="v7OrderNote">${escapeHtml(order.note)}</div>`:''}<div class="v7OrderFoot"><span>${order.receiptNumber ? escapeHtml(order.receiptNumber) : 'Pago al contado'}</span><strong>${fmtMoney(order.total)}</strong></div><div class="v7OrderActions">${adminOrderActions(order)}</div></article>`; }).join('') || '<div class="v7Empty"><span>📦</span><h3>Sin pedidos</h3><p>Las solicitudes aparecerán automáticamente.</p></div>'}</section>`;
     $('#v7DirectSaleBtn').addEventListener('click', openDirectRepresentativeSale);
@@ -213,16 +226,16 @@
       renderItems();
       $('#closeSheet',overlay).addEventListener('click',close);
       $('#v7AddProductSelect',overlay).addEventListener('change',e=>{const p=AppState.products.find(x=>x.id===e.target.value);if(!p)return;const found=items.find(i=>i.productId===p.id);if(found)found.qty+=1;else { const unitPrice=suggestedOrderPrice(p); items.push({productId:p.id,productName:p.name,category:p.category||'General',qty:1,unitPrice,subtotal:unitPrice}); }e.target.value='';renderItems();});
-      $('#v7SaveAdminOrder',overlay).addEventListener('click',async()=>{const clean=items.filter(i=>Number(i.qty)>0&&Number(i.unitPrice)>=0).map(i=>Object.assign(i,{subtotal:roundBs(Number(i.qty)*Number(i.unitPrice))}));if(!clean.length)return showToast('El pedido debe conservar al menos un producto.','error');const payload=Object.assign({},order,{items:clean,total:clean.reduce((s,i)=>s+i.subtotal,0),adminNote:$('#v7AdminOrderNote',overlay).value.trim(),status:'modified',updatedAt:Date.now()});const btn=$('#v7SaveAdminOrder',overlay);btn.disabled=true;btn.textContent='Guardando…';const res=await adminUpdateOrderV7(order.id,payload);if(!res.ok){btn.disabled=false;btn.textContent='Reintentar';return showToast(res.message,'error');}close();showToast('Pedido modificado y notificado.');renderAdminOrdersInboxV7();});
+      $('#v7SaveAdminOrder',overlay).addEventListener('click',async()=>{const clean=items.filter(i=>Number(i.qty)>0&&Number(i.unitPrice)>=0).map(i=>Object.assign(i,{subtotal:roundBs(Number(i.qty)*Number(i.unitPrice))}));if(!clean.length)return showToast('El pedido debe conservar al menos un producto.','error');const payload=Object.assign({},order,{items:clean,total:clean.reduce((s,i)=>s+i.subtotal,0),adminNote:$('#v7AdminOrderNote',overlay).value.trim(),status:'modified',updatedAt:Date.now()});const btn=$('#v7SaveAdminOrder',overlay);btn.disabled=true;btn.textContent='Guardando…';const res=await adminUpdateOrderV7(order.id,payload);if(!res.ok){btn.disabled=false;btn.textContent='Reintentar';return showToast(res.message,'error');}close();showToast('Pedido modificado y notificado.');renderAdminOrdersInboxV7('representatives');});
     });
   }
 
-  async function approveAdminOrder(id) { const res=await adminApproveOrderV7(id); showToast(res.ok?'Pedido aprobado. Esperando pago.':res.message,res.ok?undefined:'error'); if(res.ok)renderAdminOrdersInboxV7(); }
+  async function approveAdminOrder(id) { const res=await adminApproveOrderV7(id); showToast(res.ok?'Pedido aprobado. Esperando pago.':res.message,res.ok?undefined:'error'); if(res.ok)renderAdminOrdersInboxV7('representatives'); }
   async function confirmAdminOrderPayment(id) {
     if(!confirmDialog('¿Confirmas que el pago total fue recibido? Al confirmar, el stock pasará al representante.')) return;
     const res=await adminConfirmOrderPaymentV7(id);
     if(!res.ok) return showToast(res.message,'error');
-    await renderAdminOrdersInboxV7();
+    await renderAdminOrdersInboxV7('representatives');
     const orders=await currentOrders();
     const order=orders.find(item=>item.id===id);
     let deliveryWarning='';
@@ -234,7 +247,7 @@
     showToast(deliveryWarning?`Pago y stock confirmados. Revisa la entrega: ${deliveryWarning}`:'Pago confirmado, stock transferido y entrega enviada a planificación.',deliveryWarning?'error':undefined);
     if(order) openOrderReceiptV9(order,'order');
   }
-  async function rejectAdminOrder(id, orders) { if(!confirmDialog('¿Rechazar este pedido?'))return; const order=orders.find(o=>o.id===id);const res=await adminUpdateOrderV7(id,Object.assign({},order,{status:'rejected',updatedAt:Date.now()}));showToast(res.ok?'Pedido rechazado.':res.message,res.ok?undefined:'error');if(res.ok)renderAdminOrdersInboxV7(); }
+  async function rejectAdminOrder(id, orders) { if(!confirmDialog('¿Rechazar este pedido?'))return; const order=orders.find(o=>o.id===id);const res=await adminUpdateOrderV7(id,Object.assign({},order,{status:'rejected',updatedAt:Date.now()}));showToast(res.ok?'Pedido rechazado.':res.message,res.ok?undefined:'error');if(res.ok)renderAdminOrdersInboxV7('representatives'); }
 
   async function openDirectRepresentativeSale() {
     const reps = await activeRepresentativesV7();
@@ -343,7 +356,7 @@
         }
         close();
         showToast('Venta creada y notificada al representante.');
-        renderAdminOrdersInboxV7();
+        renderAdminOrdersInboxV7('representatives');
       });
     });
   }

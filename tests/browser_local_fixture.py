@@ -72,6 +72,26 @@ with sync_playwright() as p:
     page.locator('button[data-type=unit]').click()
     assert page.locator('.salesCleanHeader .nv131WholesalePriceBadge').count()==0
     print('Modo de venta: Mayorista se distingue en cabecera, carrito y confirmación; Unitaria vuelve al estilo habitual.')
+    page.add_script_tag(content=(root/'js/orders.js').read_text())
+    page.evaluate('''() => {
+      window.originalGetSbForOrders=getSupabaseClient;
+      window.originalDbGetAllForOrders=DB.getAll;
+      window.refreshOrdersV7=async()=>{};
+      window.getSupabaseClient=()=>({from: name=>({select:()=>({order:()=>({limit:async()=>({data: name==='nvwh_orders'? [{id:'order-demo',name:'Cliente mayorista de prueba',status:'pending',lines:[{id:'oil',qty:2,price:50}]}]:[]})})})})});
+      DB.getAll=async name=>name==='purchaseOrders'?[{id:'rep-fixture',status:'submitted',createdAt:Date.now(),representativeName:'Representante de prueba',total:80}]:[];
+    }''')
+    page.evaluate('void renderAdminOrdersInbox()')
+    page.get_by_role('heading',name='Pedidos y cobros').wait_for()
+    assert page.get_by_text('Cliente mayorista de prueba').is_visible()
+    assert page.get_by_role('button',name='Compartir pedido').is_visible()
+    page.get_by_role('button',name='Representantes',exact=True).click()
+    page.get_by_text('Representante de prueba',exact=True).wait_for()
+    assert page.get_by_role('button',name='Aprobar').is_visible()
+    assert page.get_by_text('Cliente mayorista de prueba').count()==0
+    page.get_by_role('button',name='Clientes mayoristas',exact=True).click()
+    page.get_by_text('Cliente mayorista de prueba',exact=True).wait_for()
+    page.evaluate('window.getSupabaseClient=originalGetSbForOrders;DB.getAll=originalDbGetAllForOrders')
+    print('Pedidos y cobros reúne Mayoristas y Representantes sin mezclar sus operaciones.')
     page.evaluate('renderVender()');page.locator('#salesCollectV770').click();assert page.evaluate('window.lastNav')=='por-cobrar';page.locator('.qtyPlus').click();assert page.locator('.qtyVal').inner_text()=='1';page.locator('.qtyPlus').click();assert page.locator('.qtyVal').inner_text()=='2';page.locator('.qtyMinus').click();assert page.locator('.qtyVal').inner_text()=='1';page.locator('#goToCheckout').click();page.locator('#confirmSale').wait_for();assert '60' in page.locator('.totalbox').inner_text();page.locator('#closeSheet').click();print('Ventas: Por cobrar navega al destino; +/−, total y Continuar abren confirmación; cierre sin registrar venta.')
     page.evaluate('void (window.payChoice=null,openPaymentMethodSelectorV826({total:60,clientName:"Cliente ficticio"}).then(x=>window.payChoice=x))');page.locator('#nvPayShowPartial').click();page.locator('#nv826CashAmount').fill('30');page.locator('#nv826ApplyPayment').click();page.wait_for_function('window.payChoice!==null');assert page.evaluate('window.payChoice.amountPaid')==30;print('Cobro: selector de efectivo, parcial Bs 30, resultado de selección.')
     page.locator('#salesRecentV11').click();page.locator('[data-sale="sale-fixture"]').click();page.locator('#saleActPayV11').click();page.locator('[data-q="half"]').click();page.locator('#adjConfirmV11').click();page.wait_for_function('window.paymentCalls?.length===1');assert page.evaluate('window.paymentCalls[0].paid')==30;print('Cobro existente: Últimas → Cambiar lo cobrado → Mitad → Guardar llama adaptador ficticio con Bs 30.')
