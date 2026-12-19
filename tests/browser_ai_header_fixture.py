@@ -182,6 +182,7 @@ with sync_playwright() as playwright:
     assert 'No moví stock ni envié nada.' in page.locator('#nvAiFeed').inner_text()
     print('La orden de despacho se distingue de una venta y no produce cambios.')
     page.evaluate("""()=>{
+        AppState.clients=[{id:'b',name:'Maria Paz'}];window.openClientForm=id=>{window.testClientEdit=id;};
         window.nv12AskBusinessV131=async()=>({intent:'client_search',answer:'Encontré 2 coincidencias',source:'supabase',checked_at:new Date().toISOString(),client_matches:[{id:'a',name:'María López',description:'La Paz'},{id:'b',name:'Maria Paz',description:'Santa Cruz'}]});
         window.getSupabaseClient=()=>({from:()=>({select:()=>({eq:(key,id)=>({maybeSingle:async()=>({data:{id,name:id==='b'?'Maria Paz':'María López',city:'Santa Cruz'}})})})})});
         window.openSheet=(html,bind)=>{const overlay=document.createElement('section');overlay.id='readOnlyClientFixture';overlay.innerHTML=html;document.body.append(overlay);bind(overlay,()=>overlay.remove());};
@@ -193,8 +194,12 @@ with sync_playwright() as playwright:
     assert not page.locator('#readOnlyClientFixture').count()
     found.get_by_role('button',name=re.compile('Maria Paz')).tap()
     assert page.locator('#readOnlyClientFixture').get_by_role('heading',name=re.compile('Maria Paz')).is_visible()
-    assert 'No se modificaron datos' in page.locator('#readOnlyClientFixture').inner_text()
-    page.get_by_role('button',name='Cerrar ficha').tap()
+    assert 'Todavía no se modificó ningún dato' in page.locator('#readOnlyClientFixture').inner_text()
+    assert page.locator('#readOnlyClientFixture').get_by_text('Santa Cruz',exact=True).is_visible()
+    assert page.get_by_role('button',name='Ubicar en el mapa').is_visible()
+    assert not page.evaluate('window.testClientEdit')
+    page.get_by_role('button',name='Editar ficha').tap()
+    assert page.evaluate('window.testClientEdit')=='b'
     page.evaluate("window.NATURA_ONLINE_CONFIG.assistantReadOnly=true;window.NATURA_ONLINE_CONFIG.externalAIEnabled=true;window.nv131AskReadAssistant=async()=>({intent:'unsupported',answer:'El asistente solo consulta',source:null});window.nv12OpenCommand=()=>{throw Error('La vista de solo lectura no debe abrir órdenes');};window.renderAIAssistantV9();")
     assert not page.get_by_role('button',name='Herramientas del asistente').is_visible()
     page.locator('#nvAiInput').fill('Aumenta trece unidades de aceite de cien')

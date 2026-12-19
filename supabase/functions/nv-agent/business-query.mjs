@@ -45,7 +45,7 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
   const {intent}=p;
   if (intent==='clarify') return none(intent,p.answer);
   try {
-    const result=intent==='sales_today'?await adapter.salesToday(boliviaDayBounds(now)):intent==='wholesale_pending'?await adapter.wholesalePending():intent==='receivables_open'?await adapter.receivables():intent==='client_search'?await adapter.clients():await adapter.inventory();
+    const result=intent==='sales_today'?await adapter.salesToday(boliviaDayBounds(now)):intent==='wholesale_pending'?await adapter.wholesalePending():intent==='receivables_open'?await adapter.receivables():intent==='client_search'?await adapter.clients({field:p.field}):await adapter.inventory();
     const checkedAt=Date.parse(result?.checkedAt);
     if (!result?.complete||!Array.isArray(result.rows)||!Number.isFinite(checkedAt)||checkedAt>+now+60000) return unavailable(intent);
     const rows=result.rows;
@@ -54,10 +54,25 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
     if(intent==='client_search'){
       const searched=normalize(p.query).replace(/[^a-z0-9 ]/g,' ').trim().split(/\s+/).filter(Boolean);
       if(!searched.length||searched.join('').length<2)return none('clarify','Escribe al menos dos letras del nombre o de la localidad.');
-      const matchText=r=>normalize(p.field==='city'?[r.city,r.zone,r.region].join(' '):[r.name,r.business].join(' '));
-      const found=rows.filter(r=>label(r.name)&&searched.every(word=>matchText(r).includes(word))).sort((a,b)=>label(a.name).localeCompare(label(b.name),'es'));
+      const matching=text=>searched.every(word=>normalize(text).includes(word));
+      const directory=new Map(rows.map(r=>[r.id,r])), linkedNames=new Map(), unlinked=new Map();
+      for(const sale of p.field==='city'?[]:(result.saleNames||[])){
+        const alias=label(sale.name);
+        if(!alias||!matching(alias))continue;
+        if(sale.clientId){
+          const existing=directory.get(sale.clientId);
+          if(!existing||normalize(alias)===normalize(existing.name))continue;
+          if(!linkedNames.has(existing.id))linkedNames.set(existing.id,new Set());
+          linkedNames.get(existing.id).add(alias);
+        }else if(!unlinked.has(normalize(alias))){unlinked.set(normalize(alias),alias);}
+      }
+      const matchText=r=>p.field==='city'?[r.city,r.zone,r.region].join(' '):[r.name,r.business].join(' ');
+      const found=rows.filter(r=>label(r.name)&&(matching(matchText(r))||linkedNames.has(r.id))).sort((a,b)=>label(a.name).localeCompare(label(b.name),'es'));
       const matches=found.slice(0,12).map(r=>({id:r.id,name:label(r.name),description:[label(r.business)!==label(r.name)?label(r.business):'',label(r.city)||label(r.region),label(r.zone)].filter(Boolean).join(' · ')}));
-      return reply(found.length?`Encontré ${found.length} ${found.length===1?'coincidencia':'coincidencias'}.${found.length>12?' Muestro las primeras 12; afina la búsqueda si hace falta.':''} Elegí una ficha.`:'No encontré clientes que coincidan con esa búsqueda.',{count:found.length,client_matches:matches});
+      const intro=found.length?`Encontré ${found.length} ${found.length===1?'ficha':'fichas'}.${found.length>12?' Muestro las primeras 12; afina la búsqueda si hace falta.':''} Elegí una ficha.`:'No encontré fichas que coincidan.';
+      const notes=found.flatMap(r=>[...(linkedNames.get(r.id)||[])].slice(0,2).map(name=>`«${name}» figura en Ventas y está vinculado a la ficha de ${label(r.name)}.`)).slice(0,4);
+      for(const name of [...unlinked.values()].slice(0,4))notes.push(`«${name}» figura en Ventas sin ficha vinculada.`);
+      return reply([intro,...notes].join(' '),{count:found.length,client_matches:matches});
     }
     if (intent==='product_stock') {
       const query=normalizePresentation(p.product).replace(/^sku\s*:?\s*/,'').replace(/(\d)\s*ml\b/g,'$1 ml').replace(/\bde cien(?: ml)?$/,'de 100 ml');

@@ -1337,15 +1337,23 @@
       if(!sb?.from){window.showToast?.('No pude verificar esta ficha.','error');return;}
       b.disabled=true;let timer;
       try{
-        const query=sb.from('clients').select('id,name,city:payload->>city,business:payload->>businessName,deleted:payload->deletedAt,status:payload->>status').eq('id',id).maybeSingle();
+        const query=sb.from('clients').select('id,name,city:payload->>city,business:payload->>businessName,zone:payload->>zone,region:payload->>regionName,location_label:payload->>locationLabel,customer_type:payload->>customerType,deleted:payload->deletedAt,status:payload->>status').eq('id',id).maybeSingle();
         const {data,error}=await Promise.race([query,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tiempo agotado')),6500);})]);
         if(!b.isConnected||userKey()!==viewer||!adminAllowed())return;
         if(error||data?.id!==id||data.deleted||['archived','deleted'].includes(data.status))throw Error('Ficha no disponible');
-        const local=(window.AppState?.clients||[]).some(c=>String(c.id)===id);
-        window.openSheet?.(`<h2>${esc(data.name)} <button type="button" id="nvAiClientClose" aria-label="Cerrar ficha">×</button></h2><p>${esc([data.business!==data.name?data.business:'',data.city].filter(Boolean).join(' · ')||'Sin localidad registrada')}</p><p>Ficha de consulta. No se modificaron datos.</p>${local?'<button type="button" class="btn outline" id="nvAiClientPurchases">Ver historial de compras</button>':''}`,(overlay,close)=>{
+        const local=()=> (window.AppState?.clients||[]).find(c=>String(c.id)===id);
+        const allowedEdit=()=>userKey()===viewer&&adminAllowed()&&!verifiedReaderOnlyV131();
+        const canEdit=allowedEdit(), current=local();
+        const business=data.business&&data.business!==data.name?data.business:'';
+        const place=[...new Set([data.city||data.region,data.zone].filter(Boolean))].join(' · ');
+        const mapLabel=data.location_label?'Ubicación guardada':'Sin ubicación guardada';
+        const type=({retail:'Unitario',wholesale:'Mayorista',unit:'Unitario'})[data.customer_type]||'';
+        window.openSheet?.(`<section class="nvAiCustomerProfileV131"><h2>${esc(data.name)} <button type="button" id="nvAiClientClose" aria-label="Cerrar ficha">×</button></h2><p>Perfil de cliente${type?' · '+esc(type):''}${business?' · '+esc(business):''}</p><dl><div><dt>Ciudad o zona</dt><dd>${esc(place||'Sin zona registrada')}</dd></div><div><dt>Mapa</dt><dd>${esc(mapLabel)}</dd></div></dl><div class="actions">${canEdit?(current?'<button type="button" class="btn" id="nvAiClientEdit">Editar ficha</button><button type="button" class="btn outline" id="nvAiClientMap">Ubicar en el mapa</button>':'<button type="button" class="btn outline" id="nvAiOpenDirectory">Abrir Clientes</button>'):''}${current?'<button type="button" class="btn outline" id="nvAiClientPurchases">Ver historial de compras</button>':''}</div><p class="muted">Todavía no se modificó ningún dato.</p></section>`,(overlay,close)=>{
           overlay.querySelector('#nvAiClientClose').onclick=close;
-          const history=overlay.querySelector('#nvAiClientPurchases');
-          if(history)history.onclick=()=>{close();if(userKey()===viewer&&adminAllowed())window.openClientHistory?.(id);};
+          overlay.querySelector('#nvAiClientPurchases')?.addEventListener('click',()=>{close();if(userKey()===viewer&&adminAllowed()&&local())window.openClientHistory?.(id);});
+          overlay.querySelector('#nvAiClientEdit')?.addEventListener('click',()=>{if(!allowedEdit()||!local())return;close();window.openClientForm?.(id);});
+          overlay.querySelector('#nvAiClientMap')?.addEventListener('click',()=>{const client=local();if(!allowedEdit()||!client)return;close();if(typeof window.openCustomerPinV131==='function')window.openCustomerPinV131({client});else window.openClientForm?.(id);});
+          overlay.querySelector('#nvAiOpenDirectory')?.addEventListener('click',()=>{if(!allowedEdit())return;close();window.navigateTo?.('clientes');});
         });
       }catch(_){if(b.isConnected&&userKey()===viewer&&adminAllowed())window.showToast?.('No pude verificar esta ficha. Vuelve a buscarla.','error');}
       finally{clearTimeout(timer);b.disabled=false;}

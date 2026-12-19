@@ -3448,3 +3448,5 @@ body:has(.nvAiChatFirstV131.has-keyboard) nav.bottom{visibility:hidden}
 .nvAiStartCardsV131 button b{font-size:.82rem}.nvAiStartCardsV131 button span{font-size:.74rem;color:#496956}
 
 .nvAiInboxNoticeV131{align-self:stretch;margin:0 0 4px;color:#22543c;min-height:42px}.nvAiInboxNoticeV131[hidden]{display:none!important}
+
+.nvAiCustomerProfileV131 dl{display:grid;gap:7px;margin:12px 0}.nvAiCustomerProfileV131 dl>div{border:1px solid #dcebe2;border-radius:12px;padding:8px 10px;background:#f7fcf8}.nvAiCustomerProfileV131 dt{font-size:.73rem;color:#4e685b}.nvAiCustomerProfileV131 dd{margin:3px 0 0;color:#194533;font-weight:750}

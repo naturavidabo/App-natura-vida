@@ -15,9 +15,12 @@ async function allBusinessRows(readPage){
 export function readAssistantAdapter(reader){
  const snapshot=rows=>({rows,complete:true,checkedAt:new Date().toISOString()});
  return {
-  async clients(){
-   const rows=await allBusinessRows((a,b)=>reader.from('clients').select('id,name,business:payload->>businessName,city:payload->>city,zone:payload->>zone,region:payload->>regionName,deleted:payload->deletedAt,status:payload->>status',{count:'exact'}).order('id').range(a,b));
-   return snapshot(rows.filter(r=>!r.deleted&&!['archived','deleted'].includes(r.status)));
+  async clients({field}={}){
+   const [rows,sales]=await Promise.all([
+    allBusinessRows((a,b)=>reader.from('clients').select('id,name,business:payload->>businessName,city:payload->>city,zone:payload->>zone,region:payload->>regionName,deleted:payload->deletedAt,status:payload->>status',{count:'exact'}).order('id').range(a,b)),
+    field==='city'?Promise.resolve([]):allBusinessRows((a,b)=>reader.from('sales').select('id,name:client_name,client_id:payload->>clientId,legacy_client_id:payload->>client_id,voided:payload->voided,deleted:payload->deletedAt,payment_status:payload->>paymentStatus',{count:'exact'}).order('id').range(a,b))
+   ]);
+   return {...snapshot(rows.filter(r=>!r.deleted&&!['archived','deleted'].includes(r.status))),saleNames:sales.filter(s=>!s.deleted&&s.voided!==true&&s.voided!=='true'&&s.payment_status!=='voided').map(s=>({name:s.name,clientId:s.client_id||s.legacy_client_id||null}))};
   },
   async receivables(){
    const [sales,payments]=await Promise.all([

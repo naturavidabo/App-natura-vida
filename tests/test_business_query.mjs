@@ -62,3 +62,16 @@ assert.equal(marias.count,2);assert.equal(new Set(marias.client_matches.map(x=>x
 assert.equal((await ask('Clientes en Santa Cruz',people,{now})).client_matches[0].id,'b');
 assert.equal(parseBusinessQuery('Clientes de Ana').intent,'clarify');
 console.log('Clientes: María sin depender de tildes, localidad, fichas separadas y sin adivinar relaciones.');
+
+const juanes={clients:async()=>({...complete([{id:'record-jm',name:'Juan Mamani',city:'La Paz'}]),saleNames:[
+ {name:'Juan Mamani',clientId:'record-jm'},
+ {name:'Juan',clientId:'record-jm'},
+ {name:'Juan Carlos',clientId:null},
+ {name:'Juan Anónimo',clientId:'no-visible'}
+]})};
+const juan=await ask('Busca clientes Juan',juanes,{now});
+assert.equal(juan.client_matches.length,1);
+assert.match(juan.answer,/«Juan» figura en Ventas y está vinculado a la ficha de Juan Mamani/);
+assert.match(juan.answer,/«Juan Carlos» figura en Ventas sin ficha vinculada/);
+assert.doesNotMatch(juan.answer,/Anónimo/);
+console.log('Clientes y ventas: alias vinculado, venta sin ficha y ámbito de permisos.');
