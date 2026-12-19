@@ -567,7 +567,6 @@ function bindSalesToolboxV770() {
     if(window.openWholesaleOrdersHubV131&&typeof window.navigateTo==='function')return window.openWholesaleOrdersHubV131();
     return nvWhOrdersV131();
   });
-  $('#nv11BackorderChip')?.addEventListener('click', openBackordersSheetV11);
 }
 
 function latestSaleV11(sale) {
@@ -602,7 +601,7 @@ function backordersStatsV11() {
 
 function backorderChipV11() {
   const st = backordersStatsV11();
-  return st.units > 0 ? `<button type="button" class="nv11BackorderChip" id="nv11BackorderChip">🔴 Por entregar: ${st.units} unidad(es) · ${st.sales.length} venta(s)</button>` : '';
+  return st.units > 0 ? `<button type="button" class="btn outline block" id="nv11BackorderChip">Entregas de ventas anteriores · ${st.units} ${st.units===1?'unidad':'unidades'}</button>` : '';
 }
 
 function openBackordersSheetV11() {
@@ -652,10 +651,12 @@ function openRecentSalesSheetV11(range = 'today') {
     return `<button type="button" class="histitem histitem-clickable nv11RecentRow" data-sale="${escapeHtml(v.id)}"><div class="l"><div class="pname">${escapeHtml(v.clientName || 'Cliente')}${v.edited ? ' <span class="nv11EditedTag">editada</span>' : ''}</div><div class="meta">${escapeHtml(summary)} · ${when}</div></div><div class="r"><div>${fmtMoney(v.total)}</div>${pending > 0.009 ? `<div class="nv11Debt">Debe ${fmtMoney(pending)}</div>` : '<div class="histReceiptHint">Tocar para opciones</div>'}${v.hasBackorder ? '<div class="nv11Short">Faltan por entregar</div>' : ''}</div></button>`;
   };
   openSheet(`<h2>Últimas ventas <span class="x" id="closeSheet">✕</span></h2>
+    ${backorderChipV11()}
     <div class="nv11Tabs"><button type="button" data-range="today" class="${current === 'today' ? 'active' : ''}">Hoy</button><button type="button" data-range="week" class="${current === 'week' ? 'active' : ''}">Últimos 7 días</button></div>
     <div class="nv11Summary"><div><small>${rows.length} venta(s)</small><strong>${fmtMoney(sum.total)}</strong></div><div><small>Por cobrar</small><strong class="${sum.pending > 0.009 ? 'debt' : ''}">${fmtMoney(sum.pending)}</strong></div></div>
     ${rows.length ? rows.map(line).join('') : '<div class="empty"><span class="ic">📭</span><h3>Sin ventas en este período</h3></div>'}`, (overlay, close) => {
     $('#closeSheet', overlay).addEventListener('click', close);
+    $('#nv11BackorderChip',overlay)?.addEventListener('click',()=>{close();openBackordersSheetV11();});
     overlay.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => { close(); setTimeout(() => openRecentSalesSheetV11(b.dataset.range), 60); }));
     overlay.querySelectorAll('[data-sale]').forEach(el => el.addEventListener('click', () => {
       const sale = AppState.sales.find(x => x.id === el.dataset.sale);
@@ -814,7 +815,7 @@ function renderVender() {
       <div class="saletoggle salesChannelToggle cleanSaleToggle"><button data-type="reseller_unit" class="${_saleType === 'reseller_unit' ? 'active' : ''}">Unitaria</button><button data-type="reseller_wholesale" class="${_saleType === 'reseller_wholesale' ? 'active' : ''}">Mayorista</button></div>` : `
       <section class="salesCleanHeader ${isWholesalePriceModeV131()?'nv131WholesaleTone':''}"><div><span class="eyebrow">Ventas</span><h1>Registrar venta</h1>${salePriceModeBadgeV131()}</div><small>Precio base, grupo o precio manual por producto.</small></section>
       <div class="saletoggle salesChannelToggle cleanSaleToggle"><button data-type="unit" class="${_saleType === 'unit' ? 'active' : ''}">Unitaria</button><button data-type="market" class="${_saleType === 'market' ? 'active' : ''}">Mayorista</button><button data-type="representative_transfer" class="${_saleType === 'representative_transfer' ? 'active' : ''}">Representantes</button></div>`}
-    ${backorderChipV11()}${salesToolboxV770()}
+    ${salesToolboxV770()}
     ${((_saleType === 'market' || _saleType === 'representative_transfer') || sellerMode()) && groupsEnabled ? `
     <div class="field" style="margin-bottom:14px;"><label>Grupo / zona de venta (opcional)</label><select id="s_group"><option value="">Sin grupo / precio base</option>${AppState.priceGroups.map(g => `<option value="${g.id}" ${_saleSelectedGroup === g.id ? 'selected' : ''}>${escapeHtml(g.name)} (${g.mode === 'discount' ? '−' : '+'}${g.percent}%)</option>`).join('')}</select><small>Los precios manuales se mantienen como excepción.</small></div>` : ''}
     <div class="toolrow"><input type="text" id="searchInput" aria-label="Buscar producto para vender" placeholder="Buscar producto…" value="${escapeHtml(_saleSearch)}"></div>

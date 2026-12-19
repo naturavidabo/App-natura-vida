@@ -45,7 +45,37 @@ with sync_playwright() as p:
     page.evaluate("() => {const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>{delete store[k]}}});window.fetch=async(url,opts)=>{if(String(url).startsWith('data:'))return new Response(await (await (new XMLHttpRequest())).response);if(!String(url).includes('/functions/v1/nv-agent/'))throw Error('red bloqueada en fixture');const x=await fixtureBackend(JSON.parse(opts.body),opts.headers.Authorization);if(x.cut)throw Error('Conexión interrumpida');return {ok:x.status<400,status:x.status,json:async()=>x.data};};if(!crypto.randomUUID)crypto.randomUUID=()=>{const a=crypto.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const h=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)};}")
     page.set_content(fixture,wait_until='load');page.locator('.invCard').wait_for();page.locator('.editBtn').click();page.locator('#f_stock').wait_for();assert page.locator('#f_stock').input_value()=='10';page.locator('#cancelForm').click();assert page.locator('.overlay').count()==0
     print('Inventario: botón Editar abre formulario con stock correcto; Cancelar cierra sin guardar.')
-    page.evaluate('renderVender()')
+    page.evaluate("AppState.sales.push({id:'old-delivery',documentNumber:'002',clientName:'Cliente anterior de prueba',hasBackorder:true,backorders:{oil:6},date:Date.now(),items:[]});renderVender()")
+    assert page.locator('#nv11BackorderChip').count()==0
+    page.locator('#salesRecentV11').click()
+    page.get_by_role('button',name='Entregas de ventas anteriores · 6 unidades').click()
+    assert page.get_by_role('heading',name='Por entregar').is_visible()
+    assert page.get_by_role('button',name='Entregar ahora: Cliente anterior de prueba · 002').is_visible()
+    page.locator('.overlay #closeSheet').click()
+    page.evaluate("AppState.sales.pop();renderVender()")
+    print('Ventas: el contador anterior no aparece en venta nueva y sigue disponible en Historial.')
+    page.add_script_tag(content=(root/'js/inbox.js').read_text())
+    page.evaluate('''() => {
+      window.inboxOldDbGetAll=DB.getAll;
+      window.isOnlineConfigured=()=>false;
+      DB.getAll=async()=>[{id:'read-msg',title:'Aviso leído',status:'read',recipientRole:'Administrador'}, {id:'unread-msg',title:'Aviso pendiente',status:'unread',recipientRole:'Administrador'}];
+    }''')
+    page.evaluate('void openInboxPanel()')
+    page.get_by_role('button',name='No leídos',exact=True).click()
+    assert page.get_by_text('Aviso pendiente',exact=True).is_visible()
+    assert not page.get_by_text('Aviso leído',exact=True).is_visible()
+    page.locator('#nv131InboxToneSelect').select_option('clear')
+    page.get_by_role('button',name='Probar',exact=True).click()
+    assert page.get_by_text('Tono de prueba.',exact=True).is_visible()
+    page.get_by_role('button',name='Activar sonido',exact=True).click()
+    page.get_by_role('button',name='Silenciar',exact=True).wait_for(timeout=3000)
+    page.evaluate("notifyIncomingInboxV131({eventType:'INSERT',new:{id:'new-test',title:'Aviso entrante',sender_user_id:'seller',recipient_role:'Administrador'}})")
+    assert page.get_by_text('Aviso entrante',exact=True).is_visible()
+    page.get_by_role('button',name='Silenciar',exact=True).click()
+    page.get_by_role('button',name='Activar sonido',exact=True).wait_for()
+    page.locator('.overlay #closeSheet').click()
+    page.evaluate("DB.getAll=inboxOldDbGetAll")
+    print('Buzón móvil: filtros, aviso nuevo sin recargar y control Activar/Silenciar.')
     assert page.locator('.salesCleanHeader .nv131WholesalePriceBadge').count()==0
     page.locator('button[data-type=market]').click()
     assert page.locator('.salesCleanHeader .nv131WholesalePriceBadge').inner_text()=='Precio mayorista'

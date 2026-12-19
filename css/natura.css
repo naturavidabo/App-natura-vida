@@ -3396,3 +3396,10 @@ dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-
 .nvWhAddProductV131 label,.nvWhAddProductV131 select,.nvWhAddProductV131 input{display:block;width:100%;margin:4px 0 8px}
 .nvWhAddProductV131 label{font-size:.78rem;font-weight:700}.nvWhAddProductV131 p:empty{display:none}
 .nvWhOrderBlockV131{padding:9px 11px;margin:8px 0;border:1px solid #edc9b3;border-radius:12px;background:#fff3eb;color:#713b19}
+
+.nv131InboxCaption{color:var(--nv10-muted);margin:0 0 10px}
+.nv131InboxToolbar{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.nv131InboxToolbar button{flex:1;font-size:.78rem}
+.nv131InboxToolbar button[aria-pressed="true"]{background:#e4f3e6;color:#064b35;border-color:#aecfb5}
+#nv131InboxSoundStatus:empty{display:none}#nv131PreviousDeliveries{margin-bottom:9px}
+
+.nv131InboxTone{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;margin-bottom:8px}.nv131InboxTone label{font-size:.8rem;color:var(--nv10-ink);font-weight:650}.nv131InboxTone select{width:100%;min-width:0}

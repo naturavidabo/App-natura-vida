@@ -1956,6 +1956,7 @@ async function refreshAfterEventNow(table, payload = null) {
     }
     else if (table === 'messages' && window.syncInboxFromCloud) {
       await syncInboxFromCloud();
+      window.notifyIncomingInboxV131?.(payload);
       if (window.refreshInboxBadge) refreshInboxBadge({ silent:true }).catch(()=>{});
       // V9: el evento confirma actividad, pero no repinta la cápsula de conexión.
       return;
@@ -2040,11 +2041,26 @@ function scheduleRealtimeRestart(detail = 'Reconectando Realtime') {
   }, 2500);
 }
 
-function stopRealtimeSubscriptions() {
+let _inboxRealtimeChannelV131=null, _inboxRealtimeUserV131='';
+function ensureInboxRealtimeV131(sb,userId){
+  if(_inboxRealtimeChannelV131&&_inboxRealtimeUserV131===userId)return;
+  if(_inboxRealtimeChannelV131)sb.removeChannel(_inboxRealtimeChannelV131).catch(()=>{});
+  _inboxRealtimeUserV131=userId;
+  _inboxRealtimeChannelV131=sb.channel('nv-inbox-'+userId)
+    .on('postgres_changes',{event:'*',schema:'public',table:'messages'}, payload=>{
+      if(_inboxRealtimeUserV131===userId) void refreshAfterEvent('messages',payload);
+    }).subscribe();
+}
+
+function stopRealtimeSubscriptions({keepInbox=false}={}) {
   _realtimeConnectionGenerationV131++;
   clearTimeout(_realtimeRestartTimer);
   const sb = getSupabaseClient();
   if (sb && _realtimeChannel) sb.removeChannel(_realtimeChannel).catch(() => {});
+  if(!keepInbox){
+    if(sb&&_inboxRealtimeChannelV131)sb.removeChannel(_inboxRealtimeChannelV131).catch(()=>{});
+    _inboxRealtimeChannelV131=null;_inboxRealtimeUserV131='';
+  }
   _realtimeChannel = null;
   _realtimeChannelUserId = null;
 }
@@ -2055,14 +2071,15 @@ function startRealtimeSubscriptions(options = {}) {
   if (!sb || !requireAuth()) return false;
   const userId = AppState.session && AppState.session.onlineUserId;
   if (!userId) return false;
+  ensureInboxRealtimeV131(sb,userId);
   const force = options.force === true;
   if (!force && _realtimeChannel && _realtimeChannelUserId === userId) return true;
-  stopRealtimeSubscriptions();
+  stopRealtimeSubscriptions({keepInbox:true});
   markCloudConnectionAttemptV131('Abriendo Realtime');
   const generation = _realtimeConnectionGenerationV131;
 
   let channel = sb.channel(`nv7-main-${userId}`);
-  ['products', 'representative_stock', 'representative_product_preferences', 'clients', 'sales', 'purchase_orders', 'messages', 'app_records', 'commercial_profiles', 'profile_change_requests', 'raw_materials', 'raw_material_movements', 'production_orders', 'production_batches', 'delivery_routes', 'route_stops', 'deliveries', 'geo_events', 'delivery_requests', 'representative_regional_profiles', 'regional_restock_requests', 'staff_members', 'staff_tasks', 'staff_attendance', 'labor_costs', 'staff_payments', 'business_roles', 'territory_prospects', 'territory_visits', 'territory_events', 'stock_points', 'stock_point_balances', 'stock_point_movements', 'seller_restock_requests'].forEach(table => {
+  ['products', 'representative_stock', 'representative_product_preferences', 'clients', 'sales', 'purchase_orders', 'app_records', 'commercial_profiles', 'profile_change_requests', 'raw_materials', 'raw_material_movements', 'production_orders', 'production_batches', 'delivery_routes', 'route_stops', 'deliveries', 'geo_events', 'delivery_requests', 'representative_regional_profiles', 'regional_restock_requests', 'staff_members', 'staff_tasks', 'staff_attendance', 'labor_costs', 'staff_payments', 'business_roles', 'territory_prospects', 'territory_visits', 'territory_events', 'stock_points', 'stock_point_balances', 'stock_point_movements', 'seller_restock_requests'].forEach(table => {
     channel = channel.on('postgres_changes', { event: '*', schema: 'public', table }, payload => refreshAfterEvent(table, payload));
   });
   channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async payload => {
