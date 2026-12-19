@@ -68,7 +68,14 @@ with sync_playwright() as playwright:
         assert box['width']>=44 and box['height']>=44 and box['x']+box['width']<=width
         assert page.locator('#topProfileButtonV771').is_visible()
     page.set_viewport_size({'width':393,'height':852})
+    assert button.evaluate("(b)=>getComputedStyle(b).position")=='fixed'
+    assert page.locator('#topProfileButtonV771').evaluate("(b)=>!b.parentElement.contains(document.getElementById('nvAiHeaderButton'))")
     button.click()
+    panel=page.get_by_role('dialog',name='Asistente Natura')
+    panel.wait_for()
+    assert panel.get_by_role('textbox',name='Escribe tu consulta').evaluate("(e)=>document.activeElement===e")
+    assert not button.is_visible()
+    panel.get_by_role('button',name='Abrir asistente completo').click()
     page.get_by_role('heading', name='Director Administrativo IA').wait_for()
     assert page.get_by_text('Modo local · sin motor externo conectado.', exact=False).is_visible()
     assert page.locator('#nvAiEngineBadge').inner_text()=='Modo local · Sin motor externo'
