@@ -4,7 +4,7 @@ Ejecutar: python tests/browser_local_fixture.py (playwright + chromium instalado
 import json, pathlib, uuid, os
 from playwright.sync_api import sync_playwright
 root=pathlib.Path(__file__).resolve().parents[1]
-fixture='''<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/natura.css"></head><body class="nv10"><div id="app"><main id="mainArea"></main><button id="fabAdd"></button><nav class="bottom" id="bottomNav"></nav></div><script src="/js/db.js"></script><script src="/js/ui-helpers.js"></script><script src="/js/state.js"></script><script src="/js/products.js"></script><script src="/js/sales.js"></script><script src="/js/documents.js"></script><script>window.isAdmin=()=>AppState.session.commercialRole==='central_admin';window.isReseller=()=>false;window.requireAuth=()=>true;window.canOperate=()=>true;window.NATURA_ONLINE_CONFIG={supabaseUrl:location.origin,supabaseAnonKey:'fixture',externalAIEnabled:false};AppState.session={onlineUserId:'admin',commercialRole:'central_admin',statusCanonical:'activo'};AppState.products=[{id:'oil',name:'Aceite de 100 ml',category:'Aceites',sku:'NV-100',cost:25,publicPrice:60,marketPrice:50,resellerPrice:40,stock:10,status:'active'}];AppState.sales=[{id:'sale-fixture',documentNumber:'REC-PRUEBA',receiptNumber:'REC-PRUEBA',clientName:'Cliente ficticio',total:60,amountPaid:20,pendingBalance:40,date:Date.now(),paymentMethod:'cash',items:[{productId:'oil',productName:'Aceite de 100 ml',qty:1,unitPrice:60,subtotal:60}]}];window.getSupabaseClient=()=>({auth:{getSession:async()=>({data:{session:{user:{id:AppState.session.onlineUserId},access_token:AppState.session.onlineUserId}}})}});window.syncCloudProductByIdV9=async()=>true;window.adjustSalePaymentRemote=async(id,paid,note)=>{window.paymentCalls=(window.paymentCalls||[]).concat([{id,paid,note}]);return {ok:true}};window.navigateTo=tab=>window.lastNav=tab;renderInventario();</script><script src="/js/intelligent-workspace.js"></script><script src="/js/tech-supervisor.js"></script><script src="/js/agent-center.js"></script><script src="/js/agent-orchestrator.js"></script></body></html>'''
+fixture='''<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/css/natura.css"></head><body class="nv10"><div id="app"><main id="mainArea"></main><button id="fabAdd"></button><nav class="bottom" id="bottomNav"></nav></div><script src="/js/db.js"></script><script src="/js/ui-helpers.js"></script><script src="/js/state.js"></script><script src="/js/products.js"></script><script src="/js/clients.js"></script><script src="/js/sales.js"></script><script src="/js/documents.js"></script><script>window.isAdmin=()=>AppState.session.commercialRole==='central_admin';window.isReseller=()=>false;window.requireAuth=()=>true;window.canOperate=()=>true;window.NATURA_ONLINE_CONFIG={supabaseUrl:location.origin,supabaseAnonKey:'fixture',externalAIEnabled:false};AppState.session={onlineUserId:'admin',commercialRole:'central_admin',statusCanonical:'activo'};AppState.products=[{id:'oil',name:'Aceite de 100 ml',category:'Aceites',sku:'NV-100',cost:25,publicPrice:60,marketPrice:50,resellerPrice:40,stock:10,status:'active'}];AppState.sales=[{id:'sale-fixture',documentNumber:'REC-PRUEBA',receiptNumber:'REC-PRUEBA',clientName:'Cliente ficticio',total:60,amountPaid:20,pendingBalance:40,date:Date.now(),paymentMethod:'cash',items:[{productId:'oil',productName:'Aceite de 100 ml',qty:1,unitPrice:60,subtotal:60}]}];window.getSupabaseClient=()=>({auth:{getSession:async()=>({data:{session:{user:{id:AppState.session.onlineUserId},access_token:AppState.session.onlineUserId}}})}});window.syncCloudProductByIdV9=async()=>true;window.adjustSalePaymentRemote=async(id,paid,note)=>{window.paymentCalls=(window.paymentCalls||[]).concat([{id,paid,note}]);return {ok:true}};window.navigateTo=tab=>window.lastNav=tab;renderInventario();</script><script src="/js/intelligent-workspace.js"></script><script src="/js/tech-supervisor.js"></script><script src="/js/agent-center.js"></script><script src="/js/agent-orchestrator.js"></script></body></html>'''
 # El navegador aislado de esta sesión bloquea navegación HTTP/file. Cargar archivos
 # locales como contenido y sustituir únicamente transporte, identidad y almacenamiento.
 import re,base64
@@ -16,7 +16,7 @@ fixture=fixture.replace('supabaseUrl:location.origin','supabaseUrl:"https://fixt
 state={'stock':10,'price':60,'writes':0,'movements':0,'cut':False,'requests':{},'ids':[]}
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('NV_CHROMIUM') or ('/usr/bin/chromium' if pathlib.Path('/usr/bin/chromium').exists() else None),args=['--no-sandbox','--disable-dev-shm-usage'])
-    page=browser.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True,device_scale_factor=2)
+    page=browser.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True,device_scale_factor=2,user_agent='Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/136.0.0.0 Mobile Safari/537.36')
     page.set_default_timeout(4000)
     errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.dismiss())
     def backend(body,token):
@@ -54,6 +54,19 @@ with sync_playwright() as p:
     assert page.locator('#cartBar.nv131WholesaleTone .nv131WholesalePriceBadge').is_visible()
     page.locator('#goToCheckout').click()
     assert page.locator('.nv131CheckoutTone').is_visible()
+    page.locator('#ck_clientname').fill('María de prueba')
+    page.locator('#ck_clientphone').fill('+591 71234567')
+    assert page.locator('#ckClientWaV723 svg').is_visible()
+    page.locator('#ckClientWaV723').click()
+    chooser=page.get_by_role('dialog',name='Abrir conversación')
+    assert chooser.is_visible()
+    assert ';package=com.whatsapp;' in chooser.get_by_role('link',name='WhatsApp',exact=True).get_attribute('href')
+    business=chooser.get_by_role('link',name='WhatsApp Business',exact=True).get_attribute('href')
+    assert ';package=com.whatsapp.w4b;' in business and 'phone=59171234567' in business
+    assert 'Mar%C3%ADa' in business and 'play.google.com' in business
+    chooser.get_by_role('button',name='Cerrar').click()
+    assert not chooser.is_visible() and page.locator('#ck_clientname').input_value()=='María de prueba'
+    print('WhatsApp: logo y dos apps al elegir; cierre conserva el pedido y no abre enlaces por sí solo.')
     page.locator('#closeSheet').click()
     page.locator('.qtyMinus').click()
     page.locator('button[data-type=unit]').click()

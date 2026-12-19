@@ -3371,3 +3371,12 @@ body.nv10 .v802MapActions:has(#placePointV801) button{min-height:44px;min-width:
 body.nv10 .salesCleanHeader.nv131WholesaleTone,body.nv10 .cartBar.nv131WholesaleTone,body.nv10 #cartBar.nv131WholesaleTone,.nv131CheckoutTone{background:#edf7ef!important;border-color:#bfd8c5!important}
 .nv131WholesalePriceBadge{display:inline-block;width:max-content;max-width:100%;margin-top:4px;padding:3px 8px;border-radius:999px;background:#dcefe0;color:#064b35;font-size:.7rem;font-weight:750;line-height:1.25}
 .nv131CheckoutTone{border:1px solid;border-radius:12px;padding:5px 8px;margin:0 0 8px}.nv131CheckoutTone .nv131WholesalePriceBadge{margin:0}
+
+/* Contacto directo: una elección, sin navegación al abrirla. */
+dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-ink);background:#fff;border:1px solid var(--nv10-line);border-radius:18px;padding:14px;box-shadow:0 16px 44px #073d2b30}
+.nvWhatsAppChoiceV131::backdrop{background:#102a1d65}
+.nvWhatsAppHeadV131{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:8px}.nvWhatsAppHeadV131 h2{font-size:1rem;margin:0}
+.nvWhatsAppHeadV131 button{min-width:44px;min-height:44px;border:0;border-radius:12px;background:#edf7ef;color:#075238;cursor:pointer}
+.nvWhatsAppChoiceV131>a{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 10px;margin:5px 0;border:1px solid #d4e7d9;border-radius:12px;color:#075238;background:#f2faf4;text-decoration:none;font-weight:700}
+.nvWhatsAppChoiceV131>a.nvWhatsAppWebV131{background:#fff;font-size:.8rem}
+.nvMapWhatsAppV131 svg{width:18px;height:18px}

@@ -75,25 +75,42 @@ function normalizePhoneV723(value) {
   if (d.startsWith('0') && d.length > 8) d = d.replace(/^0+/, '');
   return d.slice(-8);
 }
-function whatsappUrlV723(phone, message = '') {
-  const d = normalizePhoneV723(phone);
-  if (!d || d.length < 7) return '';
-  const text = message ? `&text=${encodeURIComponent(message)}` : '';
-  return `https://api.whatsapp.com/send?phone=591${d}${text}`;
+function whatsappInternationalPhoneV131(value) {
+  const raw = String(value || '').trim(), digits = onlyDigitsV723(raw);
+  if (/^00/.test(raw)) return /^00[1-9]\d{7,14}$/.test(digits) ? digits.slice(2) : '';
+  if (/^\+/.test(raw) || /^591\d{7,8}$/.test(digits)) return /^[1-9]\d{7,14}$/.test(digits) ? digits : '';
+  return /^[1-9]\d{6,7}$/.test(digits) ? '591' + digits : '';
 }
-function whatsappIntentV725(phone, message = '') {
-  const d = normalizePhoneV723(phone);
-  if (!d || d.length < 7) return '';
-  const text = message ? `&text=${encodeURIComponent(message)}` : '';
-  return `intent://send?phone=591${d}${text}#Intent;scheme=whatsapp;package=com.whatsapp;end`;
+function whatsappUrlV723(phone, message = '') {
+  const d = whatsappInternationalPhoneV131(phone);
+  return d ? `https://wa.me/${d}${message ? '?text=' + encodeURIComponent(message) : ''}` : '';
+}
+function whatsappIntentV725(phone, message = '', business = false) {
+  const d = whatsappInternationalPhoneV131(phone);
+  if (!d) return '';
+  const pkg = business ? 'com.whatsapp.w4b' : 'com.whatsapp';
+  const fallback = encodeURIComponent(`https://play.google.com/store/apps/details?id=${pkg}`);
+  return `intent://send?phone=${d}${message ? '&text=' + encodeURIComponent(message) : ''}#Intent;scheme=whatsapp;package=${pkg};S.browser_fallback_url=${fallback};end`;
 }
 function openWhatsAppV723(phone, name = '') {
   const msg = name ? `Hola ${name}, le escribo de Natura Vida Bolivia.` : 'Hola, le escribo de Natura Vida Bolivia.';
   const url = whatsappUrlV723(phone, msg);
-  if (!url) return showToast('Este cliente no tiene un WhatsApp válido.', 'error');
-  const intent = whatsappIntentV725(phone, msg);
-  try { window.location.href = intent; setTimeout(() => window.open(url, '_blank', 'noopener'), 900); }
-  catch (_) { window.open(url, '_blank', 'noopener'); }
+  if (!url) return showToast('Ingresa un número válido para abrir WhatsApp.', 'error');
+  if (document.querySelector('#nvWhatsAppChoiceV131')) return;
+  const android = /Android/i.test(navigator.userAgent);
+  const dialog = document.createElement('dialog'), origin=document.activeElement;
+  dialog.id='nvWhatsAppChoiceV131';
+  dialog.className='nvWhatsAppChoiceV131';
+  dialog.setAttribute('aria-labelledby','nvWhatsAppTitleV131');
+  dialog.innerHTML=`<div class="nvWhatsAppHeadV131"><h2 id="nvWhatsAppTitleV131">Abrir conversación</h2><button type="button" aria-label="Cerrar">✕</button></div>
+    ${android?`<a href="${escapeHtml(whatsappIntentV725(phone,msg))}">${whatsappButtonLabelV725()} WhatsApp</a>
+    <a href="${escapeHtml(whatsappIntentV725(phone,msg,true))}">${whatsappButtonLabelV725()} WhatsApp Business</a>`:''}
+    <a class="nvWhatsAppWebV131" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Continuar en el navegador</a>`;
+  dialog.addEventListener('close',()=>{dialog.remove();if(origin?.isConnected)origin.focus();},{once:true});
+  dialog.querySelector('button').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('click', e=>{if(e.target===dialog)dialog.close();});
+  document.body.append(dialog);
+  dialog.showModal();
 }
 function whatsappButtonLabelV725(){ return '<svg class="waSvgV730" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3a12.7 12.7 0 0 0-11 19l-1.7 6.2 6.4-1.7A12.8 12.8 0 1 0 16 3Zm0 23.2c-2.1 0-4.1-.6-5.8-1.6l-.4-.2-3.8 1 1-3.7-.3-.4a10.5 10.5 0 1 1 9.3 4.9Zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.8.2-.8 1-1 1.2-.4.2-.7.1a8.5 8.5 0 0 1-2.5-1.6 9.4 9.4 0 0 1-1.7-2.1c-.2-.3 0-.5.1-.7l.5-.6.3-.6c.1-.2 0-.5 0-.7s-.8-2-1.1-2.7c-.3-.7-.6-.6-.8-.6h-.7c-.2 0-.6.1-.9.4-.3.3-1.2 1.2-1.2 2.9s1.2 3.3 1.4 3.5c.2.2 2.4 3.7 5.8 5.2.8.3 1.4.5 1.9.7.8.3 1.6.2 2.2.1.7-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.4-.3-.7-.5Z"/></svg>'; }
 function customerTypeForSaleV723(saleType) {
@@ -264,7 +281,7 @@ function clientCardHtmlV723(c) {
     <div class="clientMainV723">
       <div class="clientTopV723"><div class="name">${escapeHtml(c.name || 'Sin nombre')}</div><span class="typePillV723 ${customerTypeClassV723(type)}">${customerTypeLabelV723(type)}</span></div>
       ${c.businessName && c.businessName !== c.name ? `<div class="costline">🏪 ${escapeHtml(c.businessName)}</div>` : ''}
-      <div class="costline">📞 ${escapeHtml(c.phone || 'sin teléfono')} ${c.phone ? `<button class="waMiniV723 waIconOnlyV725" data-wa="${c.id}" title="Abrir WhatsApp normal">${whatsappButtonLabelV725()}</button>` : ''}</div>
+      <div class="costline">📞 ${escapeHtml(c.phone || 'sin teléfono')} ${c.phone ? `<button class="waMiniV723 waIconOnlyV725" data-wa="${c.id}" title="Abrir WhatsApp" aria-label="Abrir WhatsApp" aria-haspopup="dialog">${whatsappButtonLabelV725()}</button>` : ''}</div>
       <div class="costline">🛒 ${purchases.length} compra(s) · <span class="trust ${status.cls}">${status.label}</span>${(c.priceGroupId || Number(c.customDiscountPercent||0)>0) ? ` · <span class="priceBadge group" title="${escapeHtml(window.clientBenefitLabelV730 ? clientBenefitLabelV730(c) : 'Beneficio comercial')}">Beneficio</span>` : ''}</div>
       ${c.city || c.address ? `<div class="costline">📍 ${escapeHtml([c.city, c.address].filter(Boolean).join(' · '))}</div>` : ''}
     </div>
@@ -512,7 +529,7 @@ function openClientForm(id, prefill = {}) {
   const html = `
     <h2>${c ? 'Editar cliente' : 'Nuevo cliente'} <span class="x" id="closeSheet">✕</span></h2>
     <div class="field"><label>${current.customerType === 'wholesale' ? 'Nombre de tienda / negocio' : 'Nombre del cliente'}</label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="f_cname" autocomplete="off" placeholder="Ej: Comercial María" value="${escapeHtml(current.name || '')}"><button type="button" class="miniClientPick hidden" id="clientFormMatchCountV131" aria-controls="clientFormSuggestionsV802" aria-expanded="false"></button></div><div id="clientFormSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
-    <div class="field-row"><div class="field"><label>Celular / WhatsApp</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="f_cphone" autocomplete="off" placeholder="Ej: 71234567" value="${escapeHtml(current.phone || '')}"><button type="button" class="waIconBtnV723" id="f_cwa"><span class="waLogoV725">☎</span></button></div></div><div class="field"><label>Tipo</label><select id="f_ctype"><option value="unit" ${current.customerType==='unit'?'selected':''}>Unitario</option><option value="wholesale" ${current.customerType==='wholesale'?'selected':''}>Mayorista</option><option value="mixed" ${current.customerType==='mixed'?'selected':''}>Mixto</option><option value="unclassified" ${current.customerType==='unclassified'?'selected':''}>Sin clasificar</option></select></div></div>
+    <div class="field-row"><div class="field"><label>Celular / WhatsApp</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="f_cphone" autocomplete="off" placeholder="Ej: 71234567" value="${escapeHtml(current.phone || '')}"><button type="button" class="waIconBtnV723" id="f_cwa" aria-label="Abrir WhatsApp" title="Abrir WhatsApp" aria-haspopup="dialog">${whatsappButtonLabelV725()}</button></div></div><div class="field"><label>Tipo</label><select id="f_ctype"><option value="unit" ${current.customerType==='unit'?'selected':''}>Unitario</option><option value="wholesale" ${current.customerType==='wholesale'?'selected':''}>Mayorista</option><option value="mixed" ${current.customerType==='mixed'?'selected':''}>Mixto</option><option value="unclassified" ${current.customerType==='unclassified'?'selected':''}>Sin clasificar</option></select></div></div>
     <div id="wholesaleFieldsV723" class="wholesaleFieldsV723">
       <div class="field"><label>Ciudad</label><input id="f_ccity" autocomplete="off" value="${escapeHtml(current.city || '')}" placeholder="Ej: Santa Cruz"></div>
       <div class="field"><label>Dirección</label><input id="f_caddress" autocomplete="off" value="${escapeHtml(current.address || '')}" placeholder="Mercado, avenida, local o referencia principal"></div>
