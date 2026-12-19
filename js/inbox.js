@@ -164,13 +164,25 @@ async function syncInboxFromCloud() {
   return { ok: true, count: rows.length };
 }
 
+let inboxUnreadSummaryV131=null,inboxUnreadRevisionV131=0;
+window.getInboxUnreadForAssistantV131=()=>{
+  const who=inboxUserV131();
+  return who&&inboxUnreadSummaryV131?.who===who&&requireAuth()?inboxUnreadSummaryV131.count:null;
+};
 async function refreshInboxBadge(options = {}) {
+  const who=inboxUserV131(), revision=++inboxUnreadRevisionV131;
   // Para evitar congelamientos, el buzón no consulta Supabase en cada render.
   // Sólo actualiza online si se solicita explícitamente con forceCloud.
   if (options.forceCloud && requireAuth()) await syncInboxFromCloud().catch(() => {});
-  const messages = (await DB.getAll('messages').catch(() => [])).map(normalizeMessage);
-  AppState.messages = messages;
-  const unread = messages.filter(m => messageVisibleForCurrentUser(m) && m.status !== 'read').length;
+  const records = await DB.getAll('messages').catch(() => null);
+  if(revision!==inboxUnreadRevisionV131||who!==inboxUserV131())return null;
+  const messages=(records||[]).map(normalizeMessage);
+  if(records)AppState.messages = messages;
+  const unread = records&&who?messages.filter(m => messageVisibleForCurrentUser(m) && m.status !== 'read'
+    && (!m.recipientUserId||[who,AppState.session?.userId,AppState.session?.onlineUserId].some(id=>id&&String(id)===String(m.recipientUserId)))
+    && ![who,AppState.session?.userId,AppState.session?.onlineUserId].some(id=>id&&String(id)===String(m.senderUserId))).length:null;
+  inboxUnreadSummaryV131={who,count:unread};
+  window.dispatchEvent(new Event('nv:inbox-unread'));
   const btn = document.getElementById('inboxFloatBtn');
   const dot = document.getElementById('inboxDot');
   const count = document.getElementById('inboxCount');

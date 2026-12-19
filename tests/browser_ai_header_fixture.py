@@ -70,10 +70,29 @@ with sync_playwright() as playwright:
     page.set_viewport_size({'width':393,'height':852})
     assert button.evaluate("(b)=>getComputedStyle(b).position")=='fixed'
     assert page.locator('#topProfileButtonV771').evaluate("(b)=>!b.parentElement.contains(document.getElementById('nvAiHeaderButton'))")
-    button.click()
+    page.add_script_tag(content=(root/'js/inbox.js').read_text())
+    page.evaluate("""()=>{
+      window.inboxFixtureRows=[
+        {id:'own',title:'Visto solo desde el buzón',senderUserId:'someone',recipientUserId:'qa-admin',status:'unread'},
+        {id:'foreign',title:'No autorizado',senderUserId:'someone',recipientUserId:'someone-else',status:'unread'},
+        {id:'sent',title:'Mensaje enviado',senderUserId:'qa-admin',recipientRole:'Administrador',status:'unread'}
+      ];
+      window.DB={getAll:async()=>inboxFixtureRows};return refreshInboxBadge();
+    }""")
+    assert page.locator('#nvAiHeaderButton .nvAiCloudUnreadV131').inner_text()=='1'
+    assert 'Visto solo' not in page.locator('#nvAiHeaderButton').inner_text()
+    page.locator('#nvAiHeaderButton').tap()
     page.get_by_role('heading',name='Asistente Natura',exact=True).wait_for()
+    assert page.locator('#nvAiInput').evaluate('(e)=>document.activeElement===e')
+    assert page.get_by_role('button',name='1 mensaje sin leer · Abrir buzón').is_visible()
+    page.evaluate("window.openInboxPanel=async()=>{window.openedInboxFixture=true;};")
+    page.get_by_role('button',name='1 mensaje sin leer · Abrir buzón').tap()
+    assert page.evaluate('openedInboxFixture')
+    page.evaluate("inboxFixtureRows[0].status='read';refreshInboxBadge();")
+    page.locator('#nvAiInboxNoticeV131').wait_for(state='hidden')
+    print('Buzón del asistente: avisa solo del destinatario, abre buzón y borra contador al leer.')
+
     input_box=page.get_by_role('textbox',name='Consulta para el asistente')
-    assert input_box.evaluate("(e)=>document.activeElement===e")
     assert page.get_by_role('button',name='Dictar consulta').is_visible()
     assert not button.is_visible()
     assert not page.locator('#nvAiDashboardV824').is_visible()
@@ -162,6 +181,20 @@ with sync_playwright() as playwright:
     assert page.get_by_role('button',name='Abrir Pedidos y cobros').is_visible()
     assert 'No moví stock ni envié nada.' in page.locator('#nvAiFeed').inner_text()
     print('La orden de despacho se distingue de una venta y no produce cambios.')
+    page.evaluate("""()=>{
+        window.nv12AskBusinessV131=async()=>({intent:'client_search',answer:'Encontré 2 coincidencias',source:'supabase',checked_at:new Date().toISOString(),client_matches:[{id:'a',name:'María López',description:'La Paz'},{id:'b',name:'Maria Paz',description:'Santa Cruz'}]});
+        window.getSupabaseClient=()=>({from:()=>({select:()=>({eq:(key,id)=>({maybeSingle:async()=>({data:{id,name:id==='b'?'Maria Paz':'María López',city:'Santa Cruz'}})})})})});
+        window.openSheet=(html,bind)=>{const overlay=document.createElement('section');overlay.id='readOnlyClientFixture';overlay.innerHTML=html;document.body.append(overlay);bind(overlay,()=>overlay.remove());};
+    }""")
+    page.locator('#nvAiInput').fill('Busca clientes con María')
+    page.locator('#nvAiSend').tap()
+    found=page.get_by_role('group',name='Fichas encontradas')
+    found.wait_for()
+    assert not page.locator('#readOnlyClientFixture').count()
+    found.get_by_role('button',name=re.compile('Maria Paz')).tap()
+    assert page.locator('#readOnlyClientFixture').get_by_role('heading',name=re.compile('Maria Paz')).is_visible()
+    assert 'No se modificaron datos' in page.locator('#readOnlyClientFixture').inner_text()
+    page.get_by_role('button',name='Cerrar ficha').tap()
     print('Chats: orden y comprobante deduplicado, archivo y recuperación visibles.')
     page.get_by_role('button',name='Volver',exact=True).click()
     button.wait_for()

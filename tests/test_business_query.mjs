@@ -55,3 +55,10 @@ const duplicate=await ask('Cobranzas',{receivables:async()=>ledger([...payments,
 assert.equal(duplicate.source,null);
 assert.equal(parseBusinessQuery('Registra un cobro'),null);
 console.log('Cobranzas: venta, abonos asignados, anulación, alcance histórico y rechazo de duplicación.');
+
+const people={clients:async()=>complete([{id:'a',name:'María López',city:'La Paz'},{id:'b',name:'Maria Paz',city:'Santa Cruz'},{id:'c',name:'Juan',city:'La Paz'}])};
+const marias=await ask('Muéstrame las clientas con María',people,{now});
+assert.equal(marias.count,2);assert.equal(new Set(marias.client_matches.map(x=>x.id)).size,2);
+assert.equal((await ask('Clientes en Santa Cruz',people,{now})).client_matches[0].id,'b');
+assert.equal(parseBusinessQuery('Clientes de Ana').intent,'clarify');
+console.log('Clientes: María sin depender de tildes, localidad, fichas separadas y sin adivinar relaciones.');

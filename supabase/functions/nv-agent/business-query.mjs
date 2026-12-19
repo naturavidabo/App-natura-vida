@@ -14,6 +14,12 @@ export function parseBusinessQuery(text) {
   if (/^(?:cobranzas|cuanto (?:me )?(?:falta|queda|hay)(?: por| para)? cobrar|saldo por cobrar|cuentas por cobrar|que ventas (?:siguen |estan )?pendientes de (?:pago|cobro))$/.test(q)) matches.push({intent:'receivables_open'});
   if (matches.length>1) return {intent:'clarify',answer:'Consulta un tema a la vez: stock, ventas de hoy o pedidos mayoristas por entregar.'};
   if (matches.length) return matches[0];
+  const city=q.match(/^(?:(?:muestra(?:me)?|busca(?:me)?|lista|dame)\s+(?:(?:los|las|todos|todas)\s+)*)?(?:clientes|clientas)\s+(?:en|de la zona|de la ciudad)\s+(.+)$/)?.[1];
+  if(city)return {intent:'client_search',field:'city',query:city};
+  const client=q.match(/^(?:(?:muestra(?:me)?|busca(?:me)?|lista|dame)\s+(?:(?:los|las|todos|todas)\s+)*)?(?:cliente[s]?|clienta[s]?)\s+(?:(?:que se llama[n]?|llamad[oa]s?|con nombre|con|por nombre)\s+)?(.+)$/)?.[1];
+  if(client&&/^de\s/.test(client))return {intent:'clarify',answer:'¿Buscas un nombre o una ubicación? Por ejemplo: «Clientes con María» o «Clientes en Santa Cruz».'};
+  if(client)return {intent:'client_search',field:'name',query:client};
+  if(/^(?:clientes|clientas)$/.test(q))return {intent:'clarify',answer:'Indica un nombre o una ubicación. Por ejemplo: «Clientes con María».'};
   const product=q.match(/^(?:(?:cuanto|cuantos|cuantas) (?:stock (?:hay|queda)(?: de)?|me queda(?:n)?|queda(?:n)?)(?: de)?|(?:consulta|ver|muestra)?\s*(?:stock|existencias|inventario)(?: (?:actual )?(?:de|del|de la))?)\s+(.+)$/)?.[1];
   if (product) return {intent:'product_stock',product:product.replace(/^(?:del |de la |de |el |la )/,'')};
   if (/^(?:stock|existencias|inventario)$/.test(q)) return {intent:'clarify',answer:'Escribe el nombre o SKU del producto que quieres consultar, o pide stock bajo.'};
@@ -39,12 +45,20 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
   const {intent}=p;
   if (intent==='clarify') return none(intent,p.answer);
   try {
-    const result=intent==='sales_today'?await adapter.salesToday(boliviaDayBounds(now)):intent==='wholesale_pending'?await adapter.wholesalePending():intent==='receivables_open'?await adapter.receivables():await adapter.inventory();
+    const result=intent==='sales_today'?await adapter.salesToday(boliviaDayBounds(now)):intent==='wholesale_pending'?await adapter.wholesalePending():intent==='receivables_open'?await adapter.receivables():intent==='client_search'?await adapter.clients():await adapter.inventory();
     const checkedAt=Date.parse(result?.checkedAt);
     if (!result?.complete||!Array.isArray(result.rows)||!Number.isFinite(checkedAt)||checkedAt>+now+60000) return unavailable(intent);
     const rows=result.rows;
     if (rows.some(r=>!r||typeof r.id!=='string'||!r.id)||new Set(rows.map(r=>r.id)).size!==rows.length) return unavailable(intent);
     const reply=(answer,extra={})=>({intent,answer,source:'supabase',checked_at:new Date(checkedAt).toISOString(),...extra});
+    if(intent==='client_search'){
+      const searched=normalize(p.query).replace(/[^a-z0-9 ]/g,' ').trim().split(/\s+/).filter(Boolean);
+      if(!searched.length||searched.join('').length<2)return none('clarify','Escribe al menos dos letras del nombre o de la localidad.');
+      const matchText=r=>normalize(p.field==='city'?[r.city,r.zone,r.region].join(' '):[r.name,r.business].join(' '));
+      const found=rows.filter(r=>label(r.name)&&searched.every(word=>matchText(r).includes(word))).sort((a,b)=>label(a.name).localeCompare(label(b.name),'es'));
+      const matches=found.slice(0,12).map(r=>({id:r.id,name:label(r.name),description:[label(r.business)!==label(r.name)?label(r.business):'',label(r.city)||label(r.region),label(r.zone)].filter(Boolean).join(' · ')}));
+      return reply(found.length?`Encontré ${found.length} ${found.length===1?'coincidencia':'coincidencias'}.${found.length>12?' Muestro las primeras 12; afina la búsqueda si hace falta.':''} Elegí una ficha.`:'No encontré clientes que coincidan con esa búsqueda.',{count:found.length,client_matches:matches});
+    }
     if (intent==='product_stock') {
       const query=normalizePresentation(p.product).replace(/^sku\s*:?\s*/,'').replace(/(\d)\s*ml\b/g,'$1 ml').replace(/\bde cien(?: ml)?$/,'de 100 ml');
       const canonical=v=>normalizePresentation(v).replace(/(\d)\s*ml\b/g,'$1 ml');

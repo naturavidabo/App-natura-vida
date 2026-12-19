@@ -3446,3 +3446,5 @@ body:has(.nvAiChatFirstV131.has-keyboard) nav.bottom{visibility:hidden}
 .nvAiStartCardsV131{display:grid;gap:7px;width:min(100%,365px);margin:14px auto 0}
 .nvAiStartCardsV131 button{background:#fff;border:1px solid #dcebe2;color:#174734;border-radius:13px;min-height:47px;padding:8px 12px;text-align:left;display:grid;gap:3px}
 .nvAiStartCardsV131 button b{font-size:.82rem}.nvAiStartCardsV131 button span{font-size:.74rem;color:#496956}
+
+.nvAiInboxNoticeV131{align-self:stretch;margin:0 0 4px;color:#22543c;min-height:42px}.nvAiInboxNoticeV131[hidden]{display:none!important}

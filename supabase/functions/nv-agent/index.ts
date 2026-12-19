@@ -51,6 +51,10 @@ function businessAdapter(reader,intent){
    const minStock=raw!=null&&String(raw).trim()!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0?Number(raw):5;
    return snapshot(products.map(p=>({...p,stock:balances[p.id],minStock})));
   },
+  async clients(){
+   const rows=await allBusinessRows((a,b)=>reader.from('clients').select('id,name,business:payload->>businessName,city:payload->>city,zone:payload->>zone,region:payload->>regionName,deleted:payload->deletedAt,status:payload->>status',{count:'exact'}).order('id').range(a,b));
+   return snapshot(rows.filter(r=>!r.deleted&&!['archived','deleted'].includes(r.status)));
+  },
   async receivables(){
    const [sales,payments]=await Promise.all([
     allBusinessRows((a,b)=>reader.from('sales').select('id,total,voided:payload->voided,deleted:payload->deletedAt,payment_status:payload->>paymentStatus,paid:payload->amountPaid,legacy_paid:payload->paidAmount,legacy_total_paid:payload->totalPaid,number:payload->>documentNumber,receipt:payload->>receiptNumber',{count:'exact'}).order('id').range(a,b)),
