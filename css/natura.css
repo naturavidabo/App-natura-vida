@@ -3390,3 +3390,9 @@ dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-
 /* Mantener la cápsula quieta; el texto conserva el estado real de red. */
 #cloudStatusBadge.nv807ConnectionCapsule{min-inline-size:min(92px,24vw);transition:none!important;animation:none!important}
 #cloudStatusBadge.nv807ConnectionCapsule span{animation:none!important;transition:none!important}
+
+.nvWhAddProductV131{margin:6px 0 12px;padding:9px;border:1px solid #c6ddca;border-radius:14px;background:#f2f9f3}
+.nvWhAddProductV131 summary{cursor:pointer;color:#075238;font-size:.85rem;font-weight:750;min-height:34px;padding:8px 4px}
+.nvWhAddProductV131 label,.nvWhAddProductV131 select,.nvWhAddProductV131 input{display:block;width:100%;margin:4px 0 8px}
+.nvWhAddProductV131 label{font-size:.78rem;font-weight:700}.nvWhAddProductV131 p:empty{display:none}
+.nvWhOrderBlockV131{padding:9px 11px;margin:8px 0;border:1px solid #edc9b3;border-radius:12px;background:#fff3eb;color:#713b19}

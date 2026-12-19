@@ -81,14 +81,14 @@ function openPaymentMethodSelectorV826(options = {}) {
   const clientName = String(options.clientName || 'Cliente ocasional');
   const qrUrl = String(options.qrUrl || paymentQrSourceV826()).trim();
   const initial = options.initial || {};
-  const alreadyPartial = initial.amountPaid != null && Number(initial.amountPaid) >= 0 && Number(initial.amountPaid) < total;
+  const alreadyPartial = !options.fullOnly && initial.amountPaid != null && Number(initial.amountPaid) >= 0 && Number(initial.amountPaid) < total;
   let partial = alreadyPartial;
   return new Promise(resolve => {
     openSheet(`
       <div class="nv8211PaymentHead"><div><h2>Pagar</h2></div><button class="x" id="closeSheet" type="button" aria-label="Cerrar">✕</button></div>
       <div class="nv826PaymentIntro"><span><small>Cliente</small><strong>${escapeHtml(clientName)}</strong></span><span><small>Total</small><b>${fmtMoney(total)}</b></span></div>
       <div class="loginLinks">
-        <button class="secondaryActionBtn" type="button" id="nvPayShowPartial" aria-controls="nv826CashPanel" aria-expanded="${alreadyPartial}">Saldo por cobrar</button>
+        <button class="secondaryActionBtn ${options.fullOnly?'hidden':''}" type="button" id="nvPayShowPartial" aria-controls="nv826CashPanel" aria-expanded="${alreadyPartial}">Saldo por cobrar</button>
         ${qrUrl ? '<button class="secondaryActionBtn" type="button" id="nvPayShowQr" aria-controls="nvPayQr" aria-expanded="false">Mostrar QR</button>' : ''}
       </div>
       <section id="nv826CashPanel" class="nv826PaymentPanel ${alreadyPartial ? '' : 'hidden'}">
@@ -1000,6 +1000,16 @@ function openCheckoutSheet() {
     ${isWholesalePriceModeV131()?`<div class="nv131WholesaleTone nv131CheckoutTone">${salePriceModeBadgeV131()}</div>`:''}
     ${wholesaleDraftV131?'<p class="muted">Pendiente de entrega y pago. Guardar no descuenta inventario.</p>':''}
     <div class="sectiontitle2"><span>Productos (${saleItemsPreview.length})</span></div>
+    ${wholesaleDraftV131?`<details id="nvWhAddProductV131" class="nvWhAddProductV131">
+      <summary>＋ Agregar producto</summary>
+      <label for="nvWhProductV131">Producto</label>
+      <select id="nvWhProductV131"><option value="">Elegir del catálogo…</option>${AppState.products.filter(p=>p.status!=='archived'&&!_cart[p.id]).map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} · ${fmtMoney(groupPriceForModeV7(p,_saleType,_saleSelectedGroup,false))}</option>`).join('')}</select>
+      <label for="nvWhNewQtyV131">Cantidad</label>
+      <input type="number" step="1" min="1" max="10000" value="1" inputmode="numeric" id="nvWhNewQtyV131">
+      <button type="button" class="btn outline" id="nvWhApplyProductV131">Agregar al pedido</button>
+      <p id="nvWhAddErrorV131" role="status"></p>
+    </details>`:''}
+
     ${shortageSummaryV11(saleItemsPreview)}${saleItemsPreview.map(i => `<div class="histitem priceLine ${i.priceSource}"><div class="l"><div class="pname">${escapeHtml(i.productName)} ${salePriceBadgeV7({source:i.priceSource, sign:i.priceAdjustmentType})}</div><div class="meta">${i.qty} × ${fmtMoney(i.unitPrice)} · ${salePriceLabelV7({source:i.priceSource, sign:i.priceAdjustmentType, adjustmentAmount:i.priceAdjustmentAmount, groupName:i.groupName})}</div>${i.manualPriceReason ? `<small class="priceReason">${escapeHtml(i.manualPriceReason)}</small>` : ''}${shortNoteV11(i)}<div class="ckQtyV11"><button type="button" data-ck-act="dec" data-ck-pid="${escapeHtml(i.productId)}" aria-label="Quitar una unidad">−</button><b>${i.qty}</b><button type="button" data-ck-act="inc" data-ck-pid="${escapeHtml(i.productId)}" aria-label="Agregar una unidad">+</button><button type="button" class="del" data-ck-act="del" data-ck-pid="${escapeHtml(i.productId)}">Quitar</button></div></div><div class="r">${fmtMoney(i.subtotal)}</div></div>`).join('')}
     ${(discounts || surcharges) ? `<div class="priceSummaryBox"><span>Rebajas: <b>${fmtMoney(discounts)}</b></span><span>Recargos: <b>${fmtMoney(surcharges)}</b></span></div>` : ''}
     ${window.getCommercialRulesV807 && getCommercialRulesV807().enabled ? `<div class="nv807PricePolicyHint"><strong>Reglas comerciales verificadas</strong>Los precios respetan el margen mínimo y el descuento autorizado para el rol actual.</div>` : ''}
@@ -1010,7 +1020,7 @@ function openCheckoutSheet() {
     <section class="nv771DeliveryToggle ${wholesaleDraftV131?'hidden':''}"><label><input id="ck_requiresDeliveryV771" type="checkbox"><span><strong>Requiere entrega</strong><small>Crear una entrega pendiente para planificarla en una ruta.</small></span></label><div id="ck_deliveryFieldsV771" class="hidden"><div class="field-row"><div class="field"><label>Fecha solicitada</label><input id="ck_deliveryDateV771" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Prioridad</label><select id="ck_deliveryPriorityV771"><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></div></div><div class="field"><label>Dirección de entrega</label><input id="ck_deliveryAddressV771" value="${initialClientV827 ? escapeHtml(initialClientV827.address || initialClientV827.locationLabel || '') : ''}" placeholder="Dirección, zona o referencia"></div><div class="field"><label>Observación de entrega</label><textarea id="ck_deliveryNotesV771" placeholder="Horario, persona de contacto o indicación especial"></textarea></div></div></section>
     <div class="totalbox"><span class="lbl">Total a cobrar</span><span class="val">${fmtMoney(total)}</span></div>
     <div id="ckPaymentSummaryV826">${paymentChoiceSummaryV826(null,total)}</div>
-    <div id="ckSaleErrorV829" class="hidden"></div>
+    <div id="ckSaleErrorV829" class="hidden" role="alert"></div>
     <div class="actions stickyActions">${wholesaleDraftV131?`<button type="button" id="nvWhSave" class="btn ${activeWhV131?'outline':''}">${activeWhV131?'Guardar cambios':'Guardar pedido'}</button>`:''}<button class="btn block ${wholesaleDraftV131&&!activeWhV131?'hidden':''}" id="confirmSale">${wholesaleDraftV131?'Confirmar entrega y pago':'Pagar'}</button></div>`;
   openSheet(html, (overlay, close) => {
     $('#closeSheet', overlay).addEventListener('click', () => { if (!operation.submitting) close(); });
@@ -1085,6 +1095,28 @@ function openCheckoutSheet() {
     $('#ck_requiresDeliveryV771', overlay)?.addEventListener('change', event => {
       $('#ck_deliveryFieldsV771', overlay)?.classList.toggle('hidden', !event.target.checked);
     });
+    const saleErrorBoxV131 = $('#ckSaleErrorV829',overlay);
+    const showOrderBlockV131 = message => {
+      saleErrorBoxV131.textContent=message;
+      saleErrorBoxV131.classList.add('nvWhOrderBlockV131');
+      saleErrorBoxV131.classList.remove('hidden');
+      saleErrorBoxV131.scrollIntoView({block:'nearest'});
+    };
+    $('#nvWhApplyProductV131',overlay)?.addEventListener('click',()=>{
+      if(operation.submitting||operation.whBusy||operation.saved)return;
+      const select=$('#nvWhProductV131',overlay), qty=Number($('#nvWhNewQtyV131',overlay).value);
+      const error=$('#nvWhAddErrorV131',overlay);
+      const product=AppState.products.find(p=>String(p.id)===select.value&&p.status!=='archived');
+      if(!product||_cart[product.id]){error.textContent='Elige un producto que aún no esté en el pedido.';select.focus();return;}
+      if(!Number.isInteger(qty)||qty<1||qty>10000){error.textContent='Ingresa una cantidad entera entre 1 y 10.000.';return;}
+      const candidate=buildSaleItemsFromCartV7([{product,qty}]);
+      if(!candidate[0]||candidate[0].unitPrice<=0){error.textContent='Este producto no tiene un precio mayorista válido.';return;}
+      const check=window.validateSaleItemsV807?.(candidate,{roleCode:window.currentRoleCodeV807?currentRoleCodeV807():AppState.session?.commercialRole,seller:false});
+      if(check?.allowed===false){error.textContent=check.blocked?.[0]?.issues?.[0]?.message||'Precio no permitido.';return;}
+      _cart[product.id]=qty;
+      window._ckCarryV11={client:operation.client,name:nameInputV131.value,phone:phoneInputV131.value};
+      close();renderVender();setTimeout(openCheckoutSheet,80);
+    });
     const saveWh = $('#nvWhSave',overlay);
     saveWh?.addEventListener('click', async () => {
       if(operation.submitting || operation.whBusy || operation.saved)return;
@@ -1102,8 +1134,8 @@ function openCheckoutSheet() {
       if (box) {
         box.innerHTML = paymentChoiceSummaryV826(operation.paymentChoice, total);
         box.querySelector('.nv826ChangePayment')?.addEventListener('click', async () => {
-          const choice = await openPaymentMethodSelectorV826({ total, clientName: $('#ck_clientname', overlay).value.trim() || 'Cliente', qrUrl: paymentQrSourceV826(), initial: operation.paymentChoice });
-          if (choice) { operation.paymentChoice = choice; renderPaymentChoiceV826(); $('#confirmSale', overlay).textContent = 'Confirmar venta'; }
+          const choice = await openPaymentMethodSelectorV826({ total, clientName: $('#ck_clientname', overlay).value.trim() || 'Cliente', qrUrl: paymentQrSourceV826(), fullOnly:wholesaleDraftV131, initial: operation.paymentChoice });
+          if (choice) { operation.paymentChoice = choice; renderPaymentChoiceV826(); $('#confirmSale', overlay).textContent = wholesaleDraftV131?'Registrar entrega y pago':'Confirmar venta'; }
         });
       }
     };
@@ -1166,16 +1198,19 @@ function openCheckoutSheet() {
       }
       if (!operation.paymentChoice) {
         if(wholesaleDraftV131){
-          if(!operation.whId)return showToast('Guarda el pedido antes de confirmar entrega y pago.','error');
+          if(!operation.whId)return showOrderBlockV131('Guarda el pedido antes de confirmar entrega y pago.');
+          if(!navigator.onLine)return showOrderBlockV131('Sin internet. El pedido sigue pendiente.');
           const missing=rawItems.reduce((n,i)=>n+projectedStockV131(i.product,i.qty).missing,0);
-          if(missing)return showToast('Stock −'+missing+'. Ajusta lo que realmente entregaste o repón stock.','error');
-          operation.whBusy=true;btn.disabled=true;
-          try{await nvWhSaveV131(operation,clientName,clientPhone,saleItemsPreview)}
-          catch(e){showToast(e?.message||'No se pudo actualizar el pedido.','error');return;}
-          finally{operation.whBusy=false;btn.disabled=false;}
+          if(missing)return showOrderBlockV131('Faltan '+missing+' unidades en stock. Corrige la cantidad que vas a entregar o repón stock.');
+          if(!Number.isFinite(total)||total<=0)return showOrderBlockV131('Revisa el total del pedido antes de cobrar.');
+          saleErrorBoxV131.classList.add('hidden');
         }
-        const choice = await openPaymentMethodSelectorV826({ total, clientName: clientName || 'Cliente ocasional', qrUrl: paymentQrSourceV826(), initial: operation.preferredPaymentMethod ? { method: operation.preferredPaymentMethod } : null });
-        if (!choice) return;
+        operation.whBusy=wholesaleDraftV131;
+        let choice;
+        try{choice=await openPaymentMethodSelectorV826({total,clientName:clientName||'Cliente ocasional',qrUrl:paymentQrSourceV826(),fullOnly:wholesaleDraftV131,initial:operation.preferredPaymentMethod?{method:operation.preferredPaymentMethod}:null});}
+        catch(e){if(wholesaleDraftV131)showOrderBlockV131(e?.message||'No se pudo abrir el cobro.');else showToast(e?.message||'No se pudo abrir el cobro.','error');}
+        finally{operation.whBusy=false;}
+        if(!choice||!overlay.isConnected)return;
         operation.paymentChoice = choice;
         renderPaymentChoiceV826();
         btn.textContent = wholesaleDraftV131?'Registrar entrega y pago':'Confirmar venta';
@@ -1196,7 +1231,13 @@ function openCheckoutSheet() {
         const refresh = await syncCloudProductsToLocal();
         if (refresh && refresh.ok === false) throw new Error(refresh.message);
         for (const item of rawItems) {
-          if (!AppState.products.find(product => product.id === item.product.id)) throw new Error(`El producto ${item.product.name} ya no existe. Actualiza la venta.`);
+          const current=AppState.products.find(product => product.id === item.product.id);
+          if(!current)throw new Error(`El producto ${item.product.name} ya no existe. Actualiza la venta.`);
+          if(wholesaleDraftV131&&projectedStockV131(current,item.qty).missing)throw new Error(`Falta stock de ${current.name} para entregar esa cantidad.`);
+        }
+        if(wholesaleDraftV131&&!operation.whPrepared){
+          await nvWhSaveV131(operation,clientName,clientPhone,saleItemsPreview);
+          operation.whPrepared=true;
         }
         operation.stage = 'client';
         if (!operation.client && normalizeSearch(clientName) !== 'cliente ocasional') {

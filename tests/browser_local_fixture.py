@@ -90,6 +90,30 @@ with sync_playwright() as p:
     assert page.get_by_text('Cliente mayorista de prueba').count()==0
     page.get_by_role('button',name='Clientes mayoristas',exact=True).click()
     page.get_by_text('Cliente mayorista de prueba',exact=True).wait_for()
+    page.evaluate('''() => {
+      window.originalNavForOrders=window.navigateTo;
+      window.navigateTo=async tab=>{AppState.currentTab=tab;renderVender();};
+      AppState.products.push({id:'oil2',name:'Aceite de 200 ml',category:'Aceites',sku:'NV-200',cost:40,publicPrice:90,marketPrice:70,stock:1,status:'active'});
+    }''')
+    page.get_by_role('button',name='Abrir',exact=True).click()
+    page.get_by_text('Agregar producto',exact=False).click()
+    page.locator('#nvWhProductV131').select_option('oil2')
+    page.locator('#nvWhNewQtyV131').fill('2')
+    page.locator('#nvWhApplyProductV131').click()
+    page.locator('.overlay .pname').get_by_text('Aceite de 200 ml',exact=False).wait_for()
+    assert page.locator('#ck_clientname').input_value()=='Cliente mayorista de prueba'
+    assert '240' in page.locator('.overlay .totalbox').inner_text()
+    page.get_by_role('button',name='Confirmar entrega y pago').click()
+    assert 'Faltan 1 unidades' in page.locator('#ckSaleErrorV829').inner_text()
+    page.locator('button[data-ck-act=dec][data-ck-pid=oil2]').click()
+    page.get_by_role('button',name='Confirmar entrega y pago').click()
+    assert page.get_by_role('heading',name='Pagar',exact=True).is_visible()
+    assert not page.locator('#nvPayShowPartial').is_visible()
+    assert page.locator('#nv826ApplyPayment').is_visible()
+    page.locator('#nv826CancelPayment').click()
+    page.locator('.overlay #closeSheet').click()
+    page.evaluate("Object.keys(_cart).forEach(k=>delete _cart[k]); _nvWhOpen=null; _saleType='unit'; AppState.products.pop(); window.navigateTo=originalNavForOrders")
+    print('Pedido reabierto: agregar un segundo producto conserva cliente y total; alerta de stock visible; cobro abre sin escritura previa.')
     page.evaluate('window.getSupabaseClient=originalGetSbForOrders;DB.getAll=originalDbGetAllForOrders')
     print('Pedidos y cobros reúne Mayoristas y Representantes sin mezclar sus operaciones.')
     page.evaluate('renderVender()');page.locator('#salesCollectV770').click();assert page.evaluate('window.lastNav')=='por-cobrar';page.locator('.qtyPlus').click();assert page.locator('.qtyVal').inner_text()=='1';page.locator('.qtyPlus').click();assert page.locator('.qtyVal').inner_text()=='2';page.locator('.qtyMinus').click();assert page.locator('.qtyVal').inner_text()=='1';page.locator('#goToCheckout').click();page.locator('#confirmSale').wait_for();assert '60' in page.locator('.totalbox').inner_text();page.locator('#closeSheet').click();print('Ventas: Por cobrar navega al destino; +/−, total y Continuar abren confirmación; cierre sin registrar venta.')
