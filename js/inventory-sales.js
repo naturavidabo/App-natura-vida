@@ -20,16 +20,35 @@
       $all('.v7SellOwnProduct').forEach(b=>b.addEventListener('click',()=>{saleCart={[b.dataset.id]:1};saleManualPrices={};navigateTo('vender');}));
       return;
     }
+    const receipts=window.NATURA_ONLINE_CONFIG?.representativeReceiptsEnabled===true
+      && ['regional_admin','regional_advanced','commercial_representative'].includes(AppState.session?.commercialRole);
     const products = AppState.products.filter(p => p.status !== 'archived' && Number(p.stock || 0) > 0);
     const totalUnits = products.reduce((s,p)=>s+Number(p.stock||0),0);
     const invested = products.reduce((s,p)=>s+(resellerEffectiveCost(p)*Number(p.stock||0)),0);
     $('#mainArea').innerHTML = `
-      <section class="v7PageHead"><span class="v7Eyebrow">Productos confirmados y pagados</span><h1>Inventario propio</h1><p>Tu stock se actualiza únicamente cuando Natura Vida confirma el pago de una compra.</p></section>
+      <section class="v7PageHead"><span class="v7Eyebrow">Productos propios</span><h1>Inventario propio</h1><p>${receipts?'Tu stock se actualiza al confirmar la recepción o registrar una venta.':'Tu stock de compra se actualiza cuando Natura Vida confirma el pago.'}</p></section>
       <section class="v7MetricGrid compact"><article class="v7MetricCard"><span>Productos</span><strong>${products.length}</strong></article><article class="v7MetricCard"><span>Unidades</span><strong>${totalUnits}</strong></article><article class="v7MetricCard primary"><span>Inversión estimada</span><strong>${fmtMoney(invested)}</strong></article></section>
+      ${receipts?'<button type="button" class="btn outline" id="nvReportStock">Reportar diferencia</button>':''}
       <div class="v7CashNotice">Puedes definir libremente tu precio unitario y mayorista. Durante la venta también puedes negociar precios por producto.</div>
       <section class="v7ProductGrid v7OwnInventory">
-        ${products.map(p=>`<article class="v7ProductCard"><div class="v7ProductImage">${p.photo?`<img src="${escapeHtml(p.photo)}" alt="" loading="lazy" decoding="async">`:'<span>NV</span>'}</div><div class="v7ProductBody"><small>${escapeHtml(p.category||'General')}</small><h3>${escapeHtml(p.name)}</h3><div class="v7StockBig"><span>Stock propio</span><strong>${p.stock}</strong></div><div class="v7PricePair"><div><span>Unitario</span><strong>${fmtMoney(resellerLocalUnitPrice(p))}</strong></div><div><span>Mayorista</span><strong>${fmtMoney(resellerLocalWholesalePrice(p))}</strong></div></div><button class="btn outline block v7EditOwnPrices" data-id="${p.id}">Editar mis precios base</button><button class="btn block v7SellOwnProduct" data-id="${p.id}">Vender</button></div></article>`).join('') || `<div class="v7Empty"><span>📦</span><h3>Aún no tienes inventario</h3><p>Compra productos en Compra online. Aparecerán aquí después de confirmar el pago.</p><button class="btn" id="goBuyFromEmpty">Ir a Compra online</button></div>`}
+        ${products.map(p=>`<article class="v7ProductCard"><div class="v7ProductImage">${p.photo?`<img src="${escapeHtml(p.photo)}" alt="" loading="lazy" decoding="async">`:'<span>NV</span>'}</div><div class="v7ProductBody"><small>${escapeHtml(p.category||'General')}</small><h3>${escapeHtml(p.name)}</h3><div class="v7StockBig"><span>Stock propio</span><strong>${p.stock}</strong></div><div class="v7PricePair"><div><span>Unitario</span><strong>${fmtMoney(resellerLocalUnitPrice(p))}</strong></div><div><span>Mayorista</span><strong>${fmtMoney(resellerLocalWholesalePrice(p))}</strong></div></div><button class="btn outline block v7EditOwnPrices" data-id="${p.id}">Editar mis precios base</button><button class="btn block v7SellOwnProduct" data-id="${p.id}">Vender</button></div></article>`).join('') || `<div class="v7Empty"><span>📦</span><h3>Aún no tienes inventario</h3><p>Compra productos en Compra online. ${receipts?'Aparecerán aquí después de que confirmes lo recibido.':'Aparecerán aquí después de confirmar el pago.'}</p><button class="btn" id="goBuyFromEmpty">Ir a Compra online</button></div>`}
       </section>`;
+    if(receipts)$('#nvReportStock')?.addEventListener('click',()=>{
+      const user=AppState.session?.onlineUserId;
+      const choices=AppState.products.filter(p=>p.status!=='archived');
+      openSheet(`<h2>Reportar diferencia <span class="x" id="closeSheet">✕</span></h2><div class="field"><label for="nvReportProduct">Producto</label><select id="nvReportProduct"><option value="">Elegí un producto</option>${choices.map((p,i)=>`<option value="${i}">${escapeHtml(p.name)}</option>`).join('')}</select></div><button type="button" class="btn block" id="nvReportContinue">Continuar</button>`,(overlay,close)=>{
+        $('#closeSheet',overlay).onclick=close;
+        $('#nvReportContinue',overlay).onclick=async()=>{
+          const value=$('#nvReportProduct',overlay).value;
+          if(!value)return showToast('Elegí el producto.','error');
+          try{
+            await window.ensureRepReceiptCandidateV131();
+            if(!overlay.isConnected||user!==AppState.session?.onlineUserId)return;
+            close();window.nvRepReceiptCandidateV131?.reportStock(choices[Number(value)]);
+          }catch(_){if(overlay.isConnected)showToast('No pude abrir el reporte.','error');}
+        };
+      });
+    });
     $all('.v7EditOwnPrices').forEach(b=>b.addEventListener('click',()=>openOwnPriceEditor(b.dataset.id)));
     $all('.v7SellOwnProduct').forEach(b=>b.addEventListener('click',()=>{saleCart={[b.dataset.id]:1};saleManualPrices={};navigateTo('vender');}));
     if($('#goBuyFromEmpty'))$('#goBuyFromEmpty').addEventListener('click',()=>navigateTo('compra'));

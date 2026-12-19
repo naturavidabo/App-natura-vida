@@ -143,6 +143,9 @@
   window.ensureOrdersV7ModuleV9 = () => loadLocalModuleV9('pedidos-v7',
     localAssetV9('js/orders.js'), () => !!window.renderOrderRequestV7);
 
+  window.ensureRepReceiptCandidateV131 = () => loadLocalModuleV9('representative-receipt-v131',
+    localAssetV9('js/representative-receipt.js'), () => !!window.nvRepReceiptCandidateV131);
+
   window.ensureRepresentativeSalesModuleV9 = () => loadLocalModuleV9('inventario-ventas-v7',
     localAssetV9('js/inventory-sales.js'), () => !!window.renderRepresentativeSalesV7);
 

@@ -96,9 +96,20 @@
         ${order.status === 'approved_pending_payment' ? `<button class="btn sm v7PaymentOrder" data-id="${order.id}">Ver QR y pagar</button>` : ''}
         ${order.status === 'paid' ? `<button class="btn sm v7ReceiptOrder" data-id="${order.id}">Ver recibo</button>` : ''}
       </div>
+      ${receiptSlotV131(order)}
     </article>`;
   }
 
+  const receiptsEnabledV131=()=>window.NATURA_ONLINE_CONFIG?.representativeReceiptsEnabled===true;
+  const receiptSlotV131=order=>receiptsEnabledV131()?'<div data-nv-receipt-slot="'+escapeHtml(order.id)+'"></div>':'';
+  function mountRepReceiptV131(root,orders,mode,refresh){
+    if(!receiptsEnabledV131())return;
+    const actor=AppState.session?.onlineUserId;
+    window.ensureRepReceiptCandidateV131?.().then(()=>{
+      if(actor!==AppState.session?.onlineUserId||!root.isConnected)return;
+      window.nvRepReceiptCandidateV131?.mount(root,orders,mode,refresh);
+    }).catch(()=>{if(root.isConnected)showToast('No se pudo abrir Recepción de pedidos.','error');});
+  }
   async function renderOrderRequestV7() {
     if (isAdmin()) return renderAdminOrdersInboxV7();
     $('#fabAdd').classList.add('hidden');
@@ -131,6 +142,7 @@
       const o = orders.find(x => x.id === b.dataset.id); if (o) openOrderReceiptV9(o, 'order');
     }));
     renderOrderCartBar();
+    mountRepReceiptV131($('#mainArea .v7OrderHistory'),orders,'rep',renderOrderRequestV7);
   }
 
   function editOwnOrder(id, orders) {
@@ -209,7 +221,8 @@
     host.innerHTML = `
       <div class="nv131RepOrdersHeading"><h2>Compras de representantes</h2><button class="btn" id="v7DirectSaleBtn">+ Venta a representante</button></div>
       <section class="v7MetricGrid compact"><article class="v7MetricCard"><span>Nuevos</span><strong>${orders.filter(o=>['submitted','modified'].includes(o.status)).length}</strong></article><article class="v7MetricCard"><span>Pendientes de pago</span><strong>${orders.filter(o=>o.status==='approved_pending_payment').length}</strong></article><article class="v7MetricCard primary"><span>Pagados</span><strong>${orders.filter(o=>o.status==='paid').length}</strong></article></section>
-      <section class="v7AdminOrderList">${orders.map(order => { const [label,tone]=statusMeta(order.status); return `<article class="v7AdminOrderCard ${tone}"><div class="v7OrderTop"><div><span class="v7DocNumber">${escapeHtml(order.orderNumber || 'Pedido')}</span><strong>${escapeHtml(order.representativeName || 'Representante')}</strong><small>${fmtDateTime(order.createdAt)} · ${order.source === 'admin_direct' ? 'Venta directa' : 'Pedido online'}</small></div><span class="v7Status ${tone}">${escapeHtml(label)}</span></div><div class="v7OrderItems">${(order.items||[]).map(i=>`<span>${escapeHtml(i.productName)} <b>× ${i.qty}</b> · ${fmtMoney(i.subtotal)}</span>`).join('')}</div>${order.note?`<div class="v7OrderNote">${escapeHtml(order.note)}</div>`:''}<div class="v7OrderFoot"><span>${order.receiptNumber ? escapeHtml(order.receiptNumber) : 'Pago al contado'}</span><strong>${fmtMoney(order.total)}</strong></div><div class="v7OrderActions">${adminOrderActions(order)}</div></article>`; }).join('') || '<div class="v7Empty"><span>📦</span><h3>Sin pedidos</h3><p>Las solicitudes aparecerán automáticamente.</p></div>'}</section>`;
+       ${receiptsEnabledV131()?'<section data-nv-stock-reports aria-label="Diferencias de stock"></section>':''}
+      <section class="v7AdminOrderList">${orders.map(order => { const [label,tone]=statusMeta(order.status); return `<article class="v7AdminOrderCard ${tone}"><div class="v7OrderTop"><div><span class="v7DocNumber">${escapeHtml(order.orderNumber || 'Pedido')}</span><strong>${escapeHtml(order.representativeName || 'Representante')}</strong><small>${fmtDateTime(order.createdAt)} · ${order.source==='admin_direct'?'Creado por vos':order.source==='representative'?'<span aria-hidden="true">🛒</span> Solicitado por representante':'Origen sin clasificar'}</small></div><span class="v7Status ${tone}">${escapeHtml(label)}</span></div><div class="v7OrderItems">${(order.items||[]).map(i=>`<span>${escapeHtml(i.productName)} <b>× ${i.qty}</b> · ${fmtMoney(i.subtotal)}</span>`).join('')}</div>${order.note?`<div class="v7OrderNote">${escapeHtml(order.note)}</div>`:''}<div class="v7OrderFoot"><span>${order.receiptNumber ? escapeHtml(order.receiptNumber) : 'Pago al contado'}</span><strong>${fmtMoney(order.total)}</strong></div><div class="v7OrderActions">${adminOrderActions(order)}</div>${receiptSlotV131(order)}</article>`; }).join('') || '<div class="v7Empty"><span>📦</span><h3>Sin pedidos</h3><p>Las solicitudes aparecerán automáticamente.</p></div>'}</section>`;
     $('#v7DirectSaleBtn').addEventListener('click', () => openDirectRepresentativeSale());
     $all('.v7AdminEditOrder').forEach(b => b.addEventListener('click', () => openAdminOrderEditor(b.dataset.id, orders)));
     $all('.v7ApproveOrder').forEach(b => b.addEventListener('click', () => approveAdminOrder(b.dataset.id)));
@@ -217,6 +230,7 @@
     $all('.v7ConfirmPayment').forEach(b => b.addEventListener('click', () => confirmAdminOrderPayment(b.dataset.id)));
     $all('.v7RejectOrder').forEach(b => b.addEventListener('click', () => rejectAdminOrder(b.dataset.id, orders)));
     $all('.v7ReceiptAdminOrder').forEach(b => b.addEventListener('click', () => { const o=orders.find(x=>x.id===b.dataset.id); if(o) openOrderReceiptV9(o,'order'); }));
+    mountRepReceiptV131(host,orders,'admin',()=>renderAdminOrdersInboxV7('representatives'));
   }
 
   function openAdminOrderEditor(id, orders) {
@@ -264,11 +278,16 @@
 
   const repDraftTextV131=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 -]/g,' ').replace(/(\d)(ml|kg|g|l)\b/g,'$1 $2').replace(/\bmililitros?\b/g,'ml').replace(/\s+/g,' ').trim();
   function parseRepresentativeDraftV131(question){
-    const text=repDraftTextV131(question);
-    const row=text.match(/\bcon (\d{1,5}|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)(?: (?:unidades|frascos|cajas) de| de)? (.+)$/);
-    const target=(row?text.slice(0,row.index).trim():text).match(/\brepresentante(?: de| en| llamado)? (.+)$/)?.[1]||'';
+    const [instruction,note='']=String(question||'').split(/\b(?:con\s+)?nota(?: de entrega)?\s*:/i,2);
+    const text=repDraftTextV131(instruction);
+    const quantity='(\\d{1,5}|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)';
+    const units='(?: (?:unidades?|frascos?|cajas?) de| de)?';
+    const after=text.match(new RegExp('\\b(?:con|de) '+quantity+units+' (.+)$'));
+    const before=text.match(new RegExp('\\b(?:con|de) '+quantity+units+' (.+?) (?:para|a) (?:(?:un|el|la) )?representante\\b'));
+    const row=before||after;
+    const target=(after&&!before?text.slice(0,after.index).trim():text).match(/\brepresentante(?: de| en| llamado)? (.+)$/)?.[1]||'';
     const words={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
-    return {target,quantity:row?(words[row[1]]||Number(row[1])):null,product:row?.[2]||''};
+    return {target,quantity:row?(words[row[1]]||Number(row[1])):null,product:row?.[2]||'',note:note.trim().slice(0,240)};
   }
   async function openDirectRepresentativeSale(draft=null) {
     const initialActor=AppState.session?.onlineUserId;
@@ -321,7 +340,7 @@
     openSheet(`
       <h2>${readOnly?'Borrador para representante':'Venta directa a representante'} <span class="x" id="closeSheet">✕</span></h2>
       <div class="field">
-        <label>Representante activo</label>
+        <label for="v7DirectRep">${demo?'Representante de prueba':'Representante activo'}</label>
         <select id="v7DirectRep">
           ${readOnly?'<option value="">Elige el representante</option>':''}
           ${reps.map(r => `<option value="${escapeHtml(r.id)}" ${r.id===selectedRep?'selected':''}>${escapeHtml(r.full_name || r.email)} · ${escapeHtml(r.city || '')}${Number(r.representative_discount_percent || 0) > 0 ? ` · descuento ${Number(r.representative_discount_percent)}%` : ''}</option>`).join('')}
@@ -340,7 +359,7 @@
           </div>
         `).join('')}
       </div>
-      <div class="field"><label>Nota</label><textarea id="v7DirectNote" placeholder="Detalle de entrega o acuerdo"></textarea></div>
+      <div class="field"><label for="v7DirectNote">Nota</label><textarea id="v7DirectNote" placeholder="Detalle de entrega o acuerdo">${escapeHtml(requested?.note||'')}</textarea></div>
       <div class="v7TotalLine"><span>Total</span><strong id="v7DirectTotal">Bs 0</strong></div>
       ${readOnly?'<button type="button" class="btn block" id="v7CloseDraftV131">Cerrar borrador</button>':'<button class="btn block" id="v7CreateDirectSale">Crear venta pendiente de pago</button>'}
     `, (overlay, close) => {
