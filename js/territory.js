@@ -2,7 +2,7 @@
 (() => {
   const territory = {
     prospects: [], visits: [], events: [], loaded: false,
-    view: 'map', ownerFilter: 'all', statusFilter: 'all', search: '',
+    view: 'map', mapLayers:{client:true,prospect:true,visit:false}, ownerFilter: 'all', statusFilter: 'all', search: '',
     map: null, baseLayer: null, fallbackLayer: null, markerLayer: null,
     densityLayer: null, locationLayer: null, temporaryLayer: null,
     markerSignature: '', realtimeTimer: null, tileErrors: 0, tilesLoaded: false,
@@ -96,13 +96,17 @@
         <div class="v801MapSearch"><span class="v802SearchIcon">⌕</span><input id="mapAddressSearchV801" autocomplete="off" inputmode="search" placeholder="Buscar cliente, tienda, calle o mercado"><button id="runMapSearchV801" aria-label="Buscar">Buscar</button></div>
         <div id="mapSearchResultsV801" class="v801MapSearchResults hidden" role="listbox"></div>
       </div>
-      <div class="v801MapActions v802MapActions"><button id="myLocationV801"><span>⌖</span> Mi ubicación</button><button id="placePointV801"><span>＋</span> Marcar punto</button><button id="mapLayersV802" class="v802LayersButton" aria-expanded="${territory.layersOpen?'true':'false'}"><span>◫</span> Capas</button></div>
-      <div class="v802MapLayerMenu ${territory.layersOpen?'':'hidden'}" id="mapLayerMenuV802">
+      <div class="v801MapActions v802MapActions"><button id="myLocationV801"><span>⌖</span> Mi ubicación</button><button id="mapLayersV802" class="v802LayersButton" aria-controls="mapLayerMenuV802" aria-expanded="${territory.layersOpen?'true':'false'}"><span>◫</span> Capas</button></div>
+      <section class="v802MapLayerMenu nv131Layers ${territory.layersOpen?'':'hidden'}" id="mapLayerMenuV802" aria-labelledby="mapLayersTitleV131">
+        <div class="nv131LayersHead"><h3 id="mapLayersTitleV131">Capas del mapa</h3><button type="button" id="closeLayersV804" aria-label="Cerrar capas">✕</button></div>
+        <div class="nv131LayerSwitches">${[['client','Clientes'],['prospect','Prospectos'],['visit','Visitas']].map(([key,label])=>`<label><span>${label}</span><input type="checkbox" role="switch" data-map-layer="${key}" ${territory.mapLayers[key]?'checked':''}></label>`).join('')}</div>
+        <details class="nv131LayerTools"><summary>Herramientas del mapa</summary>
+        <button type="button" id="placePointV801" class="${territory.placingPoint?'active':''}">＋ Marcar punto</button>
         <div class="v802LayerRow"><span><b>Vista cartográfica</b><small>Calles y referencias del mapa</small></span><button id="retryTilesV801">↻ Recargar</button></div>
         <label class="v802DensityControl"><span><b>Densidad territorial</b><small id="densitySummaryV802">${territory.densityVisible?'Capa activa':'Capa desactivada'}</small></span><input type="checkbox" id="densityToggleV801" ${territory.densityVisible?'checked':''}></label>
         <label class="v802DensitySource"><span>Analizar</span><select id="densitySourceV802"><option value="all" ${territory.densitySource==='all'?'selected':''}>Toda la actividad</option><option value="clients" ${territory.densitySource==='clients'?'selected':''}>Clientes</option><option value="prospects" ${territory.densitySource==='prospects'?'selected':''}>Prospectos</option><option value="visits" ${territory.densitySource==='visits'?'selected':''}>Visitas</option></select></label>
-        <div class="v803LayerFooter"><button type="button" id="closeLayersV804">Continuar</button></div>
-      </div>
+        </details>
+      </section>
       <div class="v801MapWrap"><div class="v801MapStatus" id="mapStatusV801"><span class="spinner"></span><b>Cargando calles…</b><small>Conectando con la cartografía</small></div><div id="territoryMapV801" class="v800TerritoryMap"></div></div>
       <div class="v800MapLegend"><span><i></i>Clientes</span><span><i class="prospect"></i>Prospectos</span><span><i class="qualified"></i>Calificados</span><span><i class="inactive"></i>Inactivos</span><span class="v802DensityLegend ${territory.densityVisible?'':'hidden'}" id="densityLegendV802"><i></i>Densidad baja–alta</span></div>
     </section>`;
@@ -195,7 +199,14 @@
   function clientPointV801(c){return {kind:'client',id:c.id,name:c.businessName||c.name||'Cliente',businessName:c.businessName||'',status:'converted',ownerUserId:c.ownerUserId,latitude:Number(c.latitude),longitude:Number(c.longitude),phone:c.phone||'',city:c.city||'',address:c.address||'',locationLabel:c.locationLabel||c.location||''};}
   function mapProspectsV802(){return (territory.prospects||[]).filter(p=>visibleOwner(p)&&(territory.statusFilter==='all'||p.status===territory.statusFilter));}
   function mapClientsV802(){return (AppState.clients||[]).filter(c=>territory.ownerFilter==='all'||c.ownerUserId===territory.ownerFilter||c.sellerId===territory.ownerFilter);}
-  function mapPointsV801(){return [...mapProspectsV802().filter(pointValid).map(p=>Object.assign({kind:'prospect'},p)),...mapClientsV802().filter(pointValid).map(clientPointV801)];}
+  function mapPointsV801(){
+    const p=territory.mapLayers;
+    return [
+      ...(p.prospect?mapProspectsV802().filter(pointValid).map(x=>({...x,kind:'prospect'})):[]),
+      ...(p.client?mapClientsV802().filter(pointValid).map(clientPointV801):[]),
+      ...(p.visit?filteredVisits().filter(pointValid).map(x=>({...x,kind:'visit',name:x.targetName,status:x.outcome})):[])
+    ];
+  }
   function densityPointsV802(){
     const clients=mapClientsV802().filter(pointValid).map(c=>Object.assign({kind:'client'},clientPointV801(c)));
     const prospects=mapProspectsV802().filter(pointValid).map(p=>Object.assign({kind:'prospect'},p));
@@ -205,8 +216,8 @@
     if(territory.densitySource==='visits')return visits;
     return [...clients,...prospects,...visits];
   }
-  function markerColorV801(p){if(p.kind==='client'||p.status==='converted')return'#078c55';if(p.status==='qualified')return'#8fc91f';if(['inactive','lost'].includes(p.status))return'#74877d';if(p.status==='contacted')return'#42a96b';return'#f0a83b';}
-  function markerIconV801(p){return L.divIcon({className:'v800LeafletMarkerWrap',html:`<span class="v800LeafletMarker" style="--marker:${markerColorV801(p)}">${p.kind==='client'?'C':'P'}</span>`,iconSize:[34,34],iconAnchor:[17,31]});}
+  function markerColorV801(p){if(p.kind==='visit')return'#326e68';if(p.kind==='client'||p.status==='converted')return'#078c55';if(p.status==='qualified')return'#8fc91f';if(['inactive','lost'].includes(p.status))return'#74877d';if(p.status==='contacted')return'#42a96b';return'#f0a83b';}
+  function markerIconV801(p){return L.divIcon({className:'v800LeafletMarkerWrap',html:`<span class="v800LeafletMarker" style="--marker:${markerColorV801(p)}">${p.kind==='client'?'C':p.kind==='visit'?'V':'P'}</span>`,iconSize:[34,34],iconAnchor:[17,31]});}
   function updateDensitySummaryV802(count=0){
     const text=$('#densitySummaryV802');if(text)text.textContent=territory.densityVisible?(count?`${count} punto(s) representados`:'Sin puntos GPS para esta capa'):'Capa desactivada';
     $('#densityLegendV802')?.classList.toggle('hidden',!territory.densityVisible||!count);
@@ -217,7 +228,7 @@
     if(signature===territory.markerSignature&&!options.fit)return;
     territory.markerSignature=signature;territory.markerLayer.clearLayers();territory.densityLayer?.clearLayers();territory.markerIndex=new Map();
     const bounds=[];
-    points.forEach(p=>{const latlng=[Number(p.latitude),Number(p.longitude)];bounds.push(latlng);const marker=L.marker(latlng,{icon:markerIconV801(p)}).bindPopup(`<div class="v801MapPopup"><strong>${esc(p.businessName||p.name)}</strong><span>${esc(statusLabel(p.status))} · ${esc(ownerName(p.ownerUserId))}</span><small>${esc(p.address||p.locationLabel||p.city||'Sin dirección')}</small>${p.phone?`<a href="https://wa.me/${String(p.phone).replace(/\D/g,'')}" target="_blank" rel="noopener">WhatsApp</a>`:''}<button onclick="window.open('https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}','_blank')">Navegar</button></div>`);territory.markerLayer.addLayer(marker);territory.markerIndex.set(`${p.kind}:${p.id}`,marker);});
+    points.forEach(p=>{const latlng=[Number(p.latitude),Number(p.longitude)];bounds.push(latlng);const marker=L.marker(latlng,{icon:markerIconV801(p)}).bindPopup(`<div class="v801MapPopup"><strong>${esc(p.businessName||p.name)}</strong><span>${esc(p.kind==='visit'?outcomeLabel(p.status):statusLabel(p.status))} · ${esc(ownerName(p.ownerUserId))}</span><small>${esc(p.address||p.locationLabel||p.city||'Sin dirección')}</small>${p.phone?`<a href="https://wa.me/${String(p.phone).replace(/\D/g,'')}" target="_blank" rel="noopener">WhatsApp</a>`:''}<button onclick="window.open('https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}','_blank')">Navegar</button></div>`);territory.markerLayer.addLayer(marker);territory.markerIndex.set(`${p.kind}:${p.id}`,marker);});
     if(territory.densityVisible){
       const grouped=new Map();densityPoints.forEach(p=>{const lat=Number(p.latitude),lng=Number(p.longitude);const key=`${lat.toFixed(2)},${lng.toFixed(2)}`;const row=grouped.get(key)||{lat,lng,count:0};row.count+=1;grouped.set(key,row);});
       const max=Math.max(1,...[...grouped.values()].map(g=>g.count));
@@ -243,9 +254,11 @@
   function bindMapControlsV801(){
     $('#fullscreenMapV801')?.addEventListener('click',toggleMapFullscreenV801);
     $('#myLocationV801')?.addEventListener('click',centerMyLocationV801);
-    $('#placePointV801')?.addEventListener('click',e=>{territory.placingPoint=!territory.placingPoint;e.currentTarget.classList.toggle('active',territory.placingPoint);showToast(territory.placingPoint?'Toca el lugar exacto en el mapa.':'Marcación cancelada.');});
-    $('#mapLayersV802')?.addEventListener('click',e=>{territory.layersOpen=!territory.layersOpen;$('#mapLayerMenuV802')?.classList.toggle('hidden',!territory.layersOpen);e.currentTarget.setAttribute('aria-expanded',territory.layersOpen?'true':'false');});
-    $('#closeLayersV804')?.addEventListener('click',()=>{closeMapLayersV804();showToast('Vista del mapa aplicada.');});
+    $('#placePointV801')?.addEventListener('click',e=>{territory.placingPoint=!territory.placingPoint;e.currentTarget.classList.toggle('active',territory.placingPoint);closeMapLayersV804();showToast(territory.placingPoint?'Toca el lugar exacto en el mapa.':'Marcación cancelada.');});
+    $('#mapLayersV802')?.addEventListener('click',e=>{territory.layersOpen=!territory.layersOpen;$('#mapLayerMenuV802')?.classList.toggle('hidden',!territory.layersOpen);e.currentTarget.setAttribute('aria-expanded',territory.layersOpen?'true':'false');if(territory.layersOpen)$('#closeLayersV804')?.focus();});
+    $('#closeLayersV804')?.addEventListener('click',()=>{closeMapLayersV804();$('#mapLayersV802')?.focus();});
+    $all('[data-map-layer]').forEach(input=>input.addEventListener('change',()=>{territory.mapLayers[input.dataset.mapLayer]=input.checked;updateTerritoryMarkersV801();}));
+    $('#mapLayerMenuV802')?.addEventListener('keydown',e=>{if(e.key==='Escape'){closeMapLayersV804();$('#mapLayersV802')?.focus();}});
     $('#densityToggleV801')?.addEventListener('change',e=>{territory.densityVisible=e.target.checked;territory.markerSignature='';updateTerritoryMarkersV801();const count=densityPointsV802().length;showToast(territory.densityVisible?(count?`Densidad activada con ${count} punto(s).`:'No hay puntos GPS para mostrar densidad.'):'Densidad desactivada.',territory.densityVisible&&!count?'error':undefined);});
     $('#densitySourceV802')?.addEventListener('change',e=>{territory.densitySource=e.target.value;territory.markerSignature='';updateTerritoryMarkersV801();});
     $('#retryTilesV801')?.addEventListener('click',()=>addMapProviderV801(territory.provider==='osm'?'carto':'osm'));
@@ -299,7 +312,7 @@
     if(territory.searchAbort)territory.searchAbort.abort();territory.searchAbort=new AbortController();const serial=++territory.searchSerial;
     try{const url=`https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=bo&limit=6&addressdetails=1&accept-language=es&q=${encodeURIComponent(q)}`;const response=await fetch(url,{headers:{Accept:'application/json'},signal:territory.searchAbort.signal,cache:'no-store'});if(!response.ok)throw new Error('Servicio de búsqueda no disponible');const rows=await response.json();if(serial!==territory.searchSerial)return;renderMapSearchResultsV802(localRows,rows||[],false,localRows.length?'':'No se encontraron resultados en Bolivia.');}catch(error){if(error.name==='AbortError')return;renderMapSearchResultsV802(localRows,[],false,localRows.length?'':'No se pudo buscar la ubicación. Revisa la conexión y reintenta.');}
   }
-  function locateItemV801(kind,id){territory.view='map';patchTerritoryV801({rebuildContent:true});setTimeout(()=>{const item=kind==='prospect'?territory.prospects.find(p=>p.id===id):kind==='client'?(AppState.clients||[]).find(c=>c.id===id):territory.visits.find(v=>v.id===id);if(item&&pointValid(item)&&territory.map){territory.map.setView([Number(item.latitude),Number(item.longitude)],17);territory.markerIndex.get(`${kind}:${id}`)?.openPopup();}},160);}
+  function locateItemV801(kind,id){if(Object.hasOwn(territory.mapLayers,kind))territory.mapLayers[kind]=true;territory.view='map';patchTerritoryV801({rebuildContent:true});setTimeout(()=>{const item=kind==='prospect'?territory.prospects.find(p=>p.id===id):kind==='client'?(AppState.clients||[]).find(c=>c.id===id):territory.visits.find(v=>v.id===id);if(item&&pointValid(item)&&territory.map){territory.map.setView([Number(item.latitude),Number(item.longitude)],17);territory.markerIndex.get(`${kind}:${id}`)?.openPopup();}},160);}
 
   function getGps(button){return new Promise((resolve,reject)=>{if(!navigator.geolocation)return reject(new Error('Este dispositivo no permite geolocalización.'));button.disabled=true;button.textContent='Capturando GPS…';navigator.geolocation.getCurrentPosition(pos=>{button.disabled=false;button.textContent='GPS capturado';resolve({latitude:Number(pos.coords.latitude.toFixed(6)),longitude:Number(pos.coords.longitude.toFixed(6)),accuracy:Number(pos.coords.accuracy||0)});},err=>{button.disabled=false;button.textContent='Capturar ubicación actual';reject(new Error(err.code===1?'Debes autorizar la ubicación en el navegador.':err.message||'No se pudo obtener la ubicación.'));},{enableHighAccuracy:true,timeout:18000,maximumAge:10000});});}
 

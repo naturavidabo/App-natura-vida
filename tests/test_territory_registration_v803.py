@@ -5,7 +5,8 @@ ROOT=Path(__file__).resolve().parents[1]
 territory=(ROOT/'js/territory.js').read_text(encoding='utf-8')
 css=(ROOT/'css/natura.css').read_text(encoding='utf-8')
 checks={
- 'botón Continuar del panel de capas': 'id="closeLayersV804">Continuar' in territory,
+ 'botón Cerrar, sin aplicar cambios': 'id="closeLayersV804" aria-label="Cerrar capas"' in territory and 'Vista del mapa aplicada' not in territory,
+ 'interruptores en tiempo real': "data-map-layer" in territory and "territory.mapLayers[input.dataset.mapLayer]=input.checked;updateTerritoryMarkersV801()" in territory,
  'cierre de capas antes del formulario': 'prepareTerritorySheetV804();' in territory,
  'autocompletado dentro del formulario': 'tpClientSuggestionsV804' in territory and 'onSelect:fillFromClient' in territory,
  'llenado de WhatsApp': "$('#tpPhone',overlay).value=client.phone||''" in territory,

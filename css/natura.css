@@ -3353,3 +3353,13 @@ body.nv10 #cloudStatusBadge.nv807ConnectionCapsule b::after{content:none!importa
 .nv13Tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:12px 0}.nv13Tabs .btn{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px;font-size:13px;padding:8px}body.nv10 #nv13Agents .nv13Tabs .btn[aria-pressed=true]{background:#064b35;color:#fff;border-color:#064b35}.nv13Task{border:1px solid #dce7df;border-radius:12px;padding:12px;margin:8px 0}.nv13Task small{display:block;overflow-wrap:anywhere}.nv13Actions{display:flex;gap:6px;flex-wrap:wrap}.nv13Actions .btn{flex:1;min-width:100px;white-space:normal}.nv13Task p{margin:6px 0}.nv13Task strong{overflow-wrap:anywhere}#nv13Agents section>.btn{width:100%;margin:4px 0}
 
 #nv13Agents .nv122Metrics strong{overflow-wrap:anywhere}#nv13Agents .nv13Actions .btn{margin:4px 0}
+
+/* Territorio: capas compactas, sin ocupar el centro del mapa. */
+.nv131LayersHead,.nv131LayerSwitches label{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.nv131LayersHead h3{margin:0;color:var(--nv10-ink);font-size:1rem}
+.nv131LayersHead button,.nv131LayerTools>button{border:1px solid var(--nv10-line);border-radius:12px;min-height:44px;padding:0 12px;background:#fff;color:var(--nv10-forest);font-weight:700}
+.nv131LayerSwitches label{min-height:44px;border-bottom:1px solid var(--nv10-line);color:var(--nv10-ink);font-size:.9rem;font-weight:650}
+.nv131LayerSwitches input{accent-color:var(--nv10-green);inline-size:22px;block-size:22px;margin:0 8px}
+.nv131LayerTools summary{display:list-item;min-height:44px;padding:12px 0;cursor:pointer;color:var(--nv10-forest);font-weight:700}
+.nv131LayerTools .v802LayerRow,.nv131LayerTools .v802DensityControl,.nv131LayerTools .v802DensitySource{margin-top:6px}
+@media(max-width:700px){.v802MapLayerMenu.nv131Layers{position:fixed;inset:auto 10px max(84px,calc(78px + env(safe-area-inset-bottom,0px))) 10px;z-index:1050;max-height:55dvh;overflow:auto;margin:0;padding:12px;box-shadow:0 12px 44px #064b2e38}.v801MapFullscreen .v802MapLayerMenu.nv131Layers{bottom:max(10px,env(safe-area-inset-bottom,0px))}}
