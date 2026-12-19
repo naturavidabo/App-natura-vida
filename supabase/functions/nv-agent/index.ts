@@ -51,6 +51,13 @@ function businessAdapter(reader,intent){
    const minStock=raw!=null&&String(raw).trim()!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0?Number(raw):5;
    return snapshot(products.map(p=>({...p,stock:balances[p.id],minStock})));
   },
+  async receivables(){
+   const [sales,payments]=await Promise.all([
+    allBusinessRows((a,b)=>reader.from('sales').select('id,total,voided:payload->voided,deleted:payload->deletedAt,payment_status:payload->>paymentStatus,paid:payload->amountPaid,legacy_paid:payload->paidAmount,legacy_total_paid:payload->totalPaid,number:payload->>documentNumber,receipt:payload->>receiptNumber',{count:'exact'}).order('id').range(a,b)),
+    allBusinessRows((a,b)=>reader.from('app_records').select('id:record_id,payload',{count:'exact'}).eq('store_name','receivablePayments').order('record_id').range(a,b))
+   ]);
+   return {...snapshot(sales.map(s=>({id:s.id,total:s.total,paid:s.paid??s.legacy_paid??s.legacy_total_paid,payment_status:s.payment_status,reference:s.number||s.receipt,status:s.deleted||s.voided===true||s.voided==='true'||s.payment_status==='voided'?'voided':'recorded'}))),payments};
+  },
   async salesToday({from,to}){
    const rows=await allBusinessRows((a,b)=>reader.from('sales')
      .select('id,total,voided:payload->voided,payment_status:payload->>paymentStatus',{count:'exact'})

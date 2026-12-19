@@ -37,3 +37,21 @@ assert.equal((await q('Ventas de hoy',{salesToday:async()=>{throw new Error('cre
 assert.equal((await q('Ventas de hoy',{salesToday:async()=>complete([{id:'bad',total:null,status:'recorded'}])})).source,null);
 assert.equal((await q('Ventas de hoy y stock bajo')).intent,'clarify');
 console.log('Business query: exact/ambiguous product, zero/unknown, Bolivia midnight, totals, orders, degradation and operation separation OK.');
+
+const ledger = (payments)=>({complete:true,checkedAt:now.toISOString(),rows:[
+ {id:'s1',reference:'NV-001',status:'recorded',payment_status:'partial',total:100,paid:20},
+ {id:'s2',reference:'NV-002',status:'recorded',payment_status:'paid',total:90},
+ {id:'void',status:'voided',total:900,paid:0}
+],payments});
+const payments=[
+ {id:'p1',payload:{status:'paid',allocations:[{operationId:'s1',amount:15},{operationId:'historical',amount:20}]}},
+ {id:'p2',payload:{saleId:'s1',amount:10}},
+ {id:'p3',payload:{saleId:'s1',amount:5,status:'voided'}}
+];
+const receivable=await ask('¿Cuánto falta cobrar?',{receivables:async()=>ledger(payments)},{now});
+assert.equal(receivable.pending_bob,55);assert.equal(receivable.collected_bob,45);assert.equal(receivable.sold_bob,100);
+assert.match(receivable.answer,/NV-001: Bs 55\.00/);assert.match(receivable.answer,/No incluye cuentas históricas/);
+const duplicate=await ask('Cobranzas',{receivables:async()=>ledger([...payments,payments[0]])},{now});
+assert.equal(duplicate.source,null);
+assert.equal(parseBusinessQuery('Registra un cobro'),null);
+console.log('Cobranzas: venta, abonos asignados, anulación, alcance histórico y rechazo de duplicación.');

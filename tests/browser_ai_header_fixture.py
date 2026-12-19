@@ -156,6 +156,12 @@ with sync_playwright() as playwright:
     page.get_by_role('button',name='Chats',exact=True).tap()
     page.get_by_role('button',name='Abrir',exact=True).first.tap()
     assert page.locator('#nvAiFeed').get_by_text('Guardado en Supabase',exact=True).count()==1
+    page.locator('#nvAiInput').fill('Prepará un envío a un representante de La Paz')
+    page.locator('#nvAiSend').tap()
+    page.get_by_text('Revisar envío a representante',exact=True).wait_for()
+    assert page.get_by_role('button',name='Abrir Pedidos y cobros').is_visible()
+    assert 'No moví stock ni envié nada.' in page.locator('#nvAiFeed').inner_text()
+    print('La orden de despacho se distingue de una venta y no produce cambios.')
     print('Chats: orden y comprobante deduplicado, archivo y recuperación visibles.')
     page.get_by_role('button',name='Volver',exact=True).click()
     button.wait_for()

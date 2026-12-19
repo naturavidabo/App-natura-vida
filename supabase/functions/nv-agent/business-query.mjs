@@ -11,6 +11,7 @@ export function parseBusinessQuery(text) {
   if (/\b(?:stock bajo|stock critico|productos por agotarse|quedan pocas unidades|alertas de inventario)\b/.test(q)) matches.push({intent:'low_stock'});
   if (/\b(?:ventas? (?:de )?hoy|cuanto (?:se vendio|vendimos|vendi) hoy)\b/.test(q)) matches.push({intent:'sales_today'});
   if (/\b(?:pedido[s]? .*?(?:por entregar|pendientes?)|pedidos? por entregar)\b/.test(q)) matches.push({intent:'wholesale_pending'});
+  if (/^(?:cobranzas|cuanto (?:me )?(?:falta|queda|hay)(?: por| para)? cobrar|saldo por cobrar|cuentas por cobrar|que ventas (?:siguen |estan )?pendientes de (?:pago|cobro))$/.test(q)) matches.push({intent:'receivables_open'});
   if (matches.length>1) return {intent:'clarify',answer:'Consulta un tema a la vez: stock, ventas de hoy o pedidos mayoristas por entregar.'};
   if (matches.length) return matches[0];
   const product=q.match(/^(?:(?:cuanto|cuantos|cuantas) (?:stock (?:hay|queda)(?: de)?|me queda(?:n)?|queda(?:n)?)(?: de)?|(?:consulta|ver|muestra)?\s*(?:stock|existencias|inventario)(?: (?:actual )?(?:de|del|de la))?)\s+(.+)$/)?.[1];
@@ -30,6 +31,7 @@ const none=(intent,answer)=>({intent,answer,source:null,checked_at:null});
 const unavailable=intent=>none(intent,'No pude confirmar los datos en Supabase. No puedo decir que el resultado sea cero.');
 const amount=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
 const signedStock=v=>typeof v==='number'&&Number.isFinite(v)?v:typeof v==='string'&&/^-?\d+(?:\.\d+)?$/.test(v)?Number(v):NaN;
+const cents=v=>{const n=amount(v), x=Math.round(n*100);return Number.isSafeInteger(x)&&x>=0&&Math.abs(n*100-x)<0.00001?x:NaN;};
 const label=s=>typeof s==='string'?s.trim().slice(0,120):'';
 export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
   const p=parseBusinessQuery(text);
@@ -37,7 +39,7 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
   const {intent}=p;
   if (intent==='clarify') return none(intent,p.answer);
   try {
-    const result=intent==='sales_today'?await adapter.salesToday(boliviaDayBounds(now)):intent==='wholesale_pending'?await adapter.wholesalePending():await adapter.inventory();
+    const result=intent==='sales_today'?await adapter.salesToday(boliviaDayBounds(now)):intent==='wholesale_pending'?await adapter.wholesalePending():intent==='receivables_open'?await adapter.receivables():await adapter.inventory();
     const checkedAt=Date.parse(result?.checkedAt);
     if (!result?.complete||!Array.isArray(result.rows)||!Number.isFinite(checkedAt)||checkedAt>+now+60000) return unavailable(intent);
     const rows=result.rows;
@@ -63,6 +65,42 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
       const missing=rows.length-valid.length;
       const examples=low.slice(0,5).map(r=>`${label(r.name)}: ${signedStock(r.stock)}`).join('; ');
       return reply(`${low.length} productos con stock bajo${examples?': '+examples:''}.${missing?` Hay ${missing} sin stock o mínimo confirmado.`:''}`,{count:low.length,unverified_count:missing});
+    }
+    if (intent==='receivables_open') {
+      const recorded=rows.filter(r=>r.status==='recorded'), paidBySale=new Map(recorded.map(r=>[r.id,0]));
+      if(rows.some(r=>!['recorded','voided'].includes(r.status))||!Array.isArray(result.payments))return unavailable(intent);
+      const paymentIds=new Set();
+      for(const p of result.payments){
+        if(!p?.id||paymentIds.has(p.id)||!p.payload||typeof p.payload!=='object'||Array.isArray(p.payload))return unavailable(intent);
+        paymentIds.add(p.id);const v=p.payload;
+        if(v.deletedAt||['voided','annulled','cancelled'].includes(v.status))continue;
+        if(v.allocations!=null&&!Array.isArray(v.allocations))return unavailable(intent);
+        const allocations=v.allocations?.length?v.allocations:[v];
+        for(const a of allocations){
+          if(!a||typeof a!=='object')return unavailable(intent);
+          const id=a.operationId||a.saleId;
+          if(!id)return unavailable(intent);
+          if(!paidBySale.has(id))continue; // Payments against imported accounts do not belong to this summary.
+          const value=cents(a.amount), updated=paidBySale.get(id)+value;
+          if(!Number.isSafeInteger(updated))return unavailable(intent);
+          paidBySale.set(id,updated);
+        }
+      }
+      const pending=[];
+      for(const r of recorded){
+        const total=cents(r.total);
+        const initial=r.paid==null?(r.payment_status==='paid'?total:r.payment_status==='pending'?0:NaN):cents(r.paid);
+        const received=initial+paidBySale.get(r.id);
+        if(!Number.isSafeInteger(total)||!Number.isSafeInteger(received)||initial>total)return unavailable(intent);
+        const paid=Math.min(total,received), balance=total-paid;
+        if(balance>0)pending.push({reference:label(r.reference)||'Venta sin número',total,paid,balance});
+      }
+      let sold=0,collected=0,open=0;
+      for(const p of pending){sold+=p.total;collected+=p.paid;open+=p.balance;}
+      if(![sold,collected,open].every(Number.isSafeInteger))return unavailable(intent);
+      const fmt=c=>'Bs '+(c/100).toFixed(2);
+      const examples=pending.sort((a,b)=>b.balance-a.balance).slice(0,5).map(p=>p.reference+': '+fmt(p.balance)).join('; ');
+      return reply(`Ventas de Natura aún con saldo: ${pending.length}. Vendido en esas ventas: ${fmt(sold)}. Ya cobrado: ${fmt(collected)}. Falta cobrar: ${fmt(open)}.${examples?' Saldos mayores: '+examples+'.':''} No incluye cuentas históricas importadas ni pedidos sin venta.`,{count:pending.length,sold_bob:sold/100,collected_bob:collected/100,pending_bob:open/100});
     }
     if (intent==='sales_today') {
       // Caller maps valid booked sales to 'recorded' and annulled sales to 'voided'.

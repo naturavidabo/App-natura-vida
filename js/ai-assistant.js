@@ -1309,7 +1309,7 @@
     return renderResponse(entry.response||{title:'Respuesta',body:'Sin contenido.'},entry);
   }
   function welcomeHtml(){
-    return `<div class="nvAiChatWelcomeV131"><strong>¿En qué te ayudo?</strong><p>Consulta tu negocio o prepara un cambio para revisar.</p><div class="nvAiStartCardsV131" role="group" aria-label="Consultas del negocio"><button type="button" data-ai-q="¿Cuántas ventas se registraron hoy?"><b>Ventas de hoy</b><span>Cantidad y total registrado</span></button><button type="button" data-ai-q="¿Qué productos tienen stock bajo?"><b>Stock bajo</b><span>Saldo después de compromisos</span></button><button type="button" data-ai-q="¿Cuántos pedidos mayoristas están por entregar?"><b>Pedidos por entregar</b><span>Mayoristas pendientes</span></button></div></div>`;
+    return `<div class="nvAiChatWelcomeV131"><strong>¿En qué te ayudo?</strong><p>Consulta tu negocio o prepara un cambio para revisar.</p><div class="nvAiStartCardsV131" role="group" aria-label="Consultas del negocio"><button type="button" data-ai-q="¿Cuántas ventas se registraron hoy?"><b>Ventas de hoy</b><span>Cantidad y total registrado</span></button><button type="button" data-ai-q="¿Qué productos tienen stock bajo?"><b>Stock bajo</b><span>Saldo después de compromisos</span></button><button type="button" data-ai-q="¿Cuántos pedidos mayoristas están por entregar?"><b>Pedidos por entregar</b><span>Mayoristas pendientes</span></button><button type="button" data-ai-q="¿Cuánto falta cobrar?"><b>Por cobrar</b><span>Ventas con saldo pendiente</span></button></div></div>`;
   }
   function thinkingHtml(){
     return `<article class="nvAiMessage assistant nvAiThinking"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><span class="nvAiTyping"><i></i><i></i><i></i></span><small>${engineState.mode==='external'?'Consultando el motor IA…':'Calculando con los datos locales…'}</small></div></article>`;
@@ -1364,6 +1364,21 @@
     const q=String(question||input?.value||'').trim();
     const now=Date.now();
     if(!q || !adminAllowed()) return;
+    const orderWords=q.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    if(!options.localOnly&&/\brepresentantes?\b/.test(orderWords)
+       &&/\b(?:prepara(?:me|r)?|crea(?:me|r)?|arma(?:me|r)?|haz(?:me)?|envia(?:me|r|le)?|despacha(?:me|r)?|programa(?:me|r)?)\b/.test(orderWords)
+       &&/\b(?:pedidos?|envios?|despacho|envia(?:me|r|le)?|despacha(?:me|r)?)\b/.test(orderWords)){
+      const draftId=uid(),negated=/\b(?:no|sin)\b/.test(orderWords),send=/\b(?:envio|envios|despacho|envia(?:me|r|le)?|despacha(?:me|r)?)\b/.test(orderWords);
+      if(input?.value.trim()===q){input.value='';autoGrowComposerV831(input);clearComposerDraft();}
+      addEntry({role:'user',text:q,requestId:draftId,at:now});
+      addEntry({role:'assistant',requestId:draftId,at:Date.now(),response:{
+        title:negated?'No ejecuté ninguna acción':send?'Revisar envío a representante':'Revisar pedido a representante',
+        body:negated?'No registré un pedido ni un despacho.':send?'Primero se verifica el pedido pagado y su entrega pendiente. Desde el chat todavía no se puede preparar ni registrar ese despacho. No moví stock ni envié nada.':'El pedido de representante se revisa aparte de una venta común. Desde el chat todavía no se puede prellenar ni registrar. No moví stock ni confirmé cobros.',
+        engine:'local',action:negated?null:{tab:'pedidos',label:'Abrir Pedidos y cobros'}
+      }});
+      renderConversation(true);renderThreadPanelV825();
+      return;
+    }
     if(!options.localOnly && directorModeV830!=='analyze' && window.nv12IsInventoryCommand?.(q)){
       const author=userKey(), id=uid();
       const opened=window.nv12OpenCommand(q,(result,instruction)=>{
@@ -1411,7 +1426,7 @@
       }
       if(live&&live.intent!=='unsupported'&&typeof live.answer==='string'){
         const verified=live.source==='supabase'&&typeof live.checked_at==='string'&&Number.isFinite(Date.parse(live.checked_at));
-        const titles={sales_today:'Ventas de hoy',low_stock:'Stock bajo',product_stock:'Stock por producto',wholesale_pending:'Pedidos por entregar',clarify:'Necesito un detalle'};
+        const titles={sales_today:'Ventas de hoy',low_stock:'Stock bajo',product_stock:'Stock por producto',wholesale_pending:'Pedidos por entregar',receivables_open:'Por cobrar',clarify:'Necesito un detalle'};
         const checked=verified?new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(live.checked_at)):'';
         response={title:titles[live.intent]||'Consulta del negocio',body:esc(live.answer),engine:verified?'supabase':live.intent==='clarify'?'local':'unverified',readOnlyQuery:true,diagnostic:verified?'Consultado en Supabase a las '+checked+' (hora de Bolivia).':'',suggestions:(Array.isArray(live.matches)?live.matches:[]).slice(0,6).filter(x=>x&&x.name).map(x=>'Stock de '+(x.sku?'SKU '+x.sku:x.name))};
       } else if(deterministic){
