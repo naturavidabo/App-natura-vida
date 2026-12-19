@@ -32,10 +32,11 @@ assert(/!\(sale && sale\.voided\)/.test(fs.readFileSync(path.join(__dirname,'..'
 for (const f of ['supabase/migrations/20261212_v1101_anular_venta.sql','supabase/tests/autoprueba_ventas.sql'])
   assert(fs.existsSync(path.join(__dirname,'..',f)),`Falta ${f}`);
 console.log('Anular y corregir ventas: OK');
-for (const t of ['openAdjustPaymentSheetV11','nv11QrLater','nv11Tabs','nv11Summary','Cambiar lo cobrado'])
+for (const t of ['openAdjustPaymentSheetV11','nvPayShowPartial','nvPayShowQr','nvPayRecordQr','nv11Tabs','nv11Summary','Cambiar lo cobrado'])
   assert(sales.includes(t), `Falta en la interfaz de venta: ${t}`);
 assert(!/salesClientsV770|salesQuoteV770/.test(sales),'Los botones Clientes y Cotizar de Vender se retiraron (siguen en el menú Más)');
-assert(/!qrUrl && !qrVerified/.test(sales),'El QR no debe bloquear si el ingreso se confirmó manualmente');
+assert(sales.includes("method:'qr',amountPaid:total,paymentStatus:'paid',verificationStatus:'not_required'"),'El QR se registra manualmente sin afirmar verificación bancaria');
+assert(sales.includes('if (partial || !qrVisible) return;'),'Mostrar QR no registra un pago por sí solo');
 assert(/rpc\('adjust_sale_payment_atomic'/.test(sync),'Cambiar lo cobrado debe usar la función atómica de la base');
 assert(/últim\[ao\]s\?/.test(fs.readFileSync(path.join(__dirname,'..','js/ai-assistant.js'),'utf8')),'El asistente debe responder por las últimas ventas');
 assert(fs.existsSync(path.join(__dirname,'..','supabase/migrations/20261215_v1102_ajustar_cobro_venta.sql')),'Falta la migración de cambio de cobro');
