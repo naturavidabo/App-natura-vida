@@ -45,6 +45,7 @@
     if (pending.has('LeafletCSS')) return pending.get('LeafletCSS');
     if (document.querySelector('link[data-nv-leaflet-css="1"]')) return Promise.resolve(true);
     const sources = [
+      localAssetV9('vendor/leaflet/leaflet.css'),
       'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
       'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'
     ];
@@ -70,6 +71,7 @@
   window.ensureLeafletV9 = async () => {
     await ensureLeafletCssV9();
     return loadExternalScriptV9('Leaflet', [
+      localAssetV9('vendor/leaflet/leaflet.js'),
       'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
       'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'
     ], () => !!window.L);
