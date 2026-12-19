@@ -8,6 +8,7 @@ const from=source.indexOf("async function runBackgroundSyncOnce(reason = 'automa
 const to=source.indexOf("\nasync function refreshAfterEvent(",from);
 assert(from>0&&to>from,'Debe existir la rutina de sincronización principal');
 const core=source.slice(from,to);
+const verifyStatus=source.slice(source.indexOf('function markCloudConnectionAttemptV131'),source.indexOf('function commitCloudConnectionStateV9'));
 function makeScenario(overrides={}){
   const states=[],events=[];
   let productsCalls=0;
@@ -39,7 +40,7 @@ function makeScenario(overrides={}){
   };
   const injected={...defaults,...overrides};
   const names=Object.keys(injected);
-  const setup=new Function(...names,"let _refreshInFlight=null;\n"+core+"\nreturn {runBackgroundSyncOnce};");
+  const setup=new Function(...names,"let _refreshInFlight=null;let _cloudConnectionPending=null;const CloudConnection={state:'online'};\n"+verifyStatus+core+"\nreturn {runBackgroundSyncOnce};");
   const run=setup(...Object.values(injected)).runBackgroundSyncOnce;
   return {run,states,events,productsCalls:()=>productsCalls,navigator};
 }
