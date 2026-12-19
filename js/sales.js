@@ -2,6 +2,7 @@
    V8.2.11: ventas verificables, descuentos preparados por IA y selector de pago premium. */
 
 let _saleType = 'unit';
+let _nvWhOpen = null;
 let _saleSelectedGroup = null;
 let _saleSearch = '';
 let _cart = {};       // { productId: qty }
@@ -425,11 +426,80 @@ function manualCountV7() {
   return Object.keys(_cartPrices || {}).filter(id => saleManualEntryV7(_cartPrices[id])).length;
 }
 
+function whaleModeV131() { return _saleType === 'market' && !!window.isAdmin?.() && !sellerMode(); }
+
+function projectedStockV131(product,quantity) {
+  const available=Math.max(0,Number(product?.stock)||0);
+  const missing=Math.max(0,Number(quantity||0)-available);
+  return {available,missing};
+}
+function nvWhNoteV131(product,qty) {
+  const st=projectedStockV131(product,qty);
+  return st.missing>0?`<small class="nv11Short" title="Faltan ${st.missing} unidades">Stock −${st.missing}</small>`:'';
+}
+async function nvWhOrdersV131() {
+  if(!window.isAdmin?.())return;
+  const sb=window.getSupabaseClient?.();
+  if(!sb)return showToast('Conéctate para revisar los pedidos.','error');
+  try{
+    const {data,error}=await sb.from('nvwh_orders').select('id,name,phone,lines,status,revision,sale_id,updated_at').order('updated_at',{ascending:false}).limit(70);
+    if(error)throw error;
+    const orders=(data||[]).filter(x=>x.status==='pending'), closed=(data||[]).filter(x=>x.status!=='pending');
+    openSheet(`<h2>Pedidos mayoristas <button type="button" class="x" id="closeSheet" aria-label="Cerrar">×</button></h2>
+      <div id="nvWhOrderList">${orders.map((o,i)=>`<div class="histitem"><div class="l"><strong>${escapeHtml(o.name)}</strong><div class="meta">Pendiente de entrega y pago · ${(o.lines||[]).reduce((n,x)=>n+Number(x.qty),0)} unidades</div></div><div class="r"><button type="button" class="btn outline" data-wh-open="${i}">Abrir</button><button type="button" class="btn outline" data-wh-drop="${i}">Cancelar</button></div></div>`).join('')||'<p>No tienes pedidos pendientes.</p>'}</div>
+      ${closed.length?`<details><summary>Pedidos cerrados</summary>${closed.map(o=>`<div class="histitem"><div class="l"><strong>${escapeHtml(o.name)}</strong><small> · ${o.status==='delivered'?'Entregado y pagado':'Cancelado'}</small></div></div>`).join('')}</details>`:''}
+    `,(root,close)=>{
+      root.querySelector('#closeSheet').onclick=close;
+      root.querySelectorAll('[data-wh-open]').forEach(btn=>btn.onclick=()=>{
+        const o=orders[Number(btn.dataset.whOpen)];if(!o||!Array.isArray(o.lines)||!o.lines.length)return;
+        const found=o.lines.every(i=>AppState.products.some(p=>p.id===i.id&&p.status!=='archived'));
+        if(!found)return showToast('Un producto ya no está disponible. No reemplacé el carrito.','error');
+        if(Object.keys(_cart).length&&_nvWhOpen?.id!==o.id&&!window.confirm('¿Abrir este pedido en vez del carrito actual?'))return;
+        const group=null;_saleType='market';_saleSelectedGroup=group;
+        _cart=Object.fromEntries(o.lines.map(i=>[i.id,Number(i.qty)]));
+        _cartPrices={};
+        o.lines.forEach(i=>{
+          const product=AppState.products.find(p=>p.id===i.id);
+          if(product&&Math.abs(groupPriceForModeV7(product,'market',group,false)-Number(i.price))>.009)
+            _cartPrices[i.id]={manualPrice:Number(i.price),mode:'final',value:Number(i.price),reason:'Precio acordado en el pedido'};
+        });
+        _saleDraftV827=null;_nvWhOpen=o;window._editSaleV11=null;
+        window._ckCarryV11={name:o.name,phone:o.phone,client:null};
+        close();renderVender();setTimeout(openCheckoutSheet,80);
+      });
+      root.querySelectorAll('[data-wh-drop]').forEach(btn=>btn.onclick=async()=>{
+        const o=orders[Number(btn.dataset.whDrop)];
+        if(!o||btn.disabled||!window.confirm('¿Cancelar el pedido sin cambiar el stock?'))return;
+        btn.disabled=true;
+        try{const {data,error}=await sb.rpc('nvwh_cancel_order',{p_id:o.id,p_revision:o.revision});if(error||data!==true)throw error||Error('No se confirmó la cancelación.');
+          if(_nvWhOpen?.id===o.id){_nvWhOpen=null;_cart={};_cartPrices={};renderVender();}
+          close();showToast('Pedido cancelado. No se movió el stock.');nvWhOrdersV131();
+        }catch(e){showToast(e?.message||'No se pudo cancelar.','error')}finally{btn.disabled=false;}
+      });
+    });
+  }catch(e){showToast(e?.message||'No se pudieron abrir los pedidos.','error');}
+}
+
+async function nvWhSaveV131(operation,name,phone,rows) {
+  const sb=window.getSupabaseClient?.();
+  if(!sb||!window.isAdmin?.())throw Error('No hay una sesión autorizada para guardar pedidos.');
+  if(!name.trim())throw Error('Escribe el nombre del cliente.');
+  if(!operation.whId)operation.whId=crypto.randomUUID();
+  const {data,error}=await sb.rpc('nvwh_prepare_order',{
+    p_id:operation.whId,p_revision:operation.whRevision||0,p_name:name,p_phone:phone,
+    p_lines:rows.map(x=>({id:x.productId,qty:Number(x.qty),price:roundBs(Number(x.unitPrice))})).sort((a,b)=>a.id.localeCompare(b.id))
+  });
+  if(error||!data?.id)throw error||Error('No se confirmó el pedido.');
+  _nvWhOpen=data;operation.whRevision=Number(data.revision);operation.id='nvwh-'+data.id;
+  return data;
+}
+
 function salesToolboxV770() {
   return `<section class="v770SalesTools" aria-label="Herramientas de venta">
     <button id="salesRecentV11"><span>🧾</span><strong>Historial</strong><small>Ventas y recibos</small></button>
     <button id="salesCollectV770"><span>💳</span><strong>Por cobrar</strong><small>Saldos pendientes</small></button>
     <button id="salesCatalogV770"><span>📖</span><strong>Catálogo</strong><small>Mostrar o compartir</small></button>
+    ${whaleModeV131()?'<button id="nvWhOrders"><strong>Pedidos mayoristas</strong><small>Pendientes de entrega</small></button>':''}
   </section>`;
 }
 
@@ -437,6 +507,7 @@ function bindSalesToolboxV770() {
   $('#salesCatalogV770')?.addEventListener('click', async () => { try { if (window.ensureCatalogPdfModuleV9) await ensureCatalogPdfModuleV9(); if (!window.openCatalogPdfOptions) throw Error('Catálogo no disponible'); openCatalogPdfOptions(); } catch (_) { showToast('No se pudo abrir el catálogo. Reintenta cuando tengas conexión.', 'error'); } });
   $('#salesCollectV770')?.addEventListener('click', () => window.navigateTo && navigateTo('por-cobrar'));
   $('#salesRecentV11')?.addEventListener('click', () => openRecentSalesSheetV11());
+  $('#nvWhOrders')?.addEventListener('click',nvWhOrdersV131);
   $('#nv11BackorderChip')?.addEventListener('click', openBackordersSheetV11);
 }
 
@@ -446,14 +517,13 @@ function latestSaleV11(sale) {
 
 function shortNoteV11(item) {
   const pr = (AppState.products || []).find(x => x.id === item.productId);
-  const short = pr ? Number(item.qty || 0) - Number(pr.stock || 0) : 0;
-  return short > 0 ? `<small class="nv11Short">Sin stock: faltan ${short} · queda por entregar</small>` : '';
+  return pr ? nvWhNoteV131(pr,item.qty) : '';
 }
 
 function shortageSummaryV11(items) {
   let units = 0;
   (items || []).forEach(i => { const pr = (AppState.products || []).find(x => x.id === i.productId); if (pr) units += Math.max(0, Number(i.qty || 0) - Math.max(0, Number(pr.stock || 0))); });
-  return units > 0 ? `<div class="nv11ShortBanner">⚠️ Faltan ${units} unidad(es) en stock. La venta se guarda igual y queda marcada como <b>por entregar</b>.</div>` : '';
+  return units > 0 ? `<div class="nv11ShortBanner">Stock −${units} · ${whaleModeV131()?'Puedes guardar el pedido. Para entregarlo, corrige la cantidad o repón stock.':'Quedará por entregar.'}</div>` : '';
 }
 
 function backordersStatsV11() {
@@ -636,7 +706,7 @@ function openVoidSaleSheetV11(sale, thenFix) {
 }
 
 function loadSaleIntoCartV11(sale, editMode = false) {
-  _cart = {}; _cartPrices = {}; _saleDraftV827 = null;
+  _cart = {}; _cartPrices = {}; _saleDraftV827 = null; _nvWhOpen=null;
   const notes = [];
   (sale.items || []).forEach(i => {
     const p = AppState.products.find(x => x.id === i.productId);
@@ -687,6 +757,10 @@ function renderVender() {
   `;
   bindSalesToolboxV770();
   $all('.saletoggle button').forEach(b => b.addEventListener('click', () => {
+    if (_nvWhOpen && b.dataset.type !== _saleType) {
+      if (!window.confirm('¿Salir del carrito del pedido? Los cambios sin guardar no se conservarán.'))return;
+      _nvWhOpen=null;_cart={};window._ckCarryV11=null;
+    }
     _saleType = b.dataset.type;
     _cartPrices = {};
     renderVender();
@@ -726,7 +800,7 @@ function renderCatalogGrid() {
       <div class="catalogBody cleanSaleBody">
         <div class="catalogMetaLine"><span>${escapeHtml(p.category || 'General')}</span><em>${salePriceLabelV7(b)}</em></div>
         <div class="catalogName">${escapeHtml(p.name)}</div>
-        <div class="cleanSaleLine"><span class="catalogPrice cleanSalePrice">${fmtMoney(b.unitPrice)}</span>${qty > Number(p.stock || 0) ? `<span class="catalogStock short">Stock: ${p.stock} · faltan ${qty - Number(p.stock || 0)}</span>` : `<span class="catalogStock ${low ? 'low' : ''}">Stock: ${p.stock}</span>`}</div>
+        <div class="cleanSaleLine"><span class="catalogPrice cleanSalePrice">${fmtMoney(b.unitPrice)}</span>${qty > Number(p.stock || 0) ? `<span class="catalogStock short" title="Disponible: ${projectedStockV131(p,qty).available}">Stock −${projectedStockV131(p,qty).missing}</span>` : `<span class="catalogStock ${low ? 'low' : ''}">Stock: ${p.stock}</span>`}</div>
         ${b.source !== 'normal' ? `<div class="priceTrace">Lista ${fmtMoney(b.basePrice)}${b.source === 'group' ? ` → Grupo ${fmtMoney(b.groupPrice)}` : ` → Final ${fmtMoney(b.unitPrice)}`}</div>` : ''}
         <div class="qtyStepper cleanQtyStepper"><button class="qtyMinus" data-id="${p.id}">−</button><span class="qtyVal" data-id="${p.id}">${qty}</span><button class="qtyPlus" data-id="${p.id}">+</button></div>
         ${qty > 0 ? `<button class="miniEditPrice" data-edit-price="${p.id}">✎ Editar precio</button>` : ''}
@@ -744,7 +818,7 @@ function changeQty(productId, delta) {
   const current = _cart[productId] || 0;
   let next = current + delta;
   if (next < 0) next = 0;
-  if (next > Number(p.stock || 0) && current <= Number(p.stock || 0)) showToast(`Sin stock suficiente: se vende igual y queda por entregar (faltan ${next - Number(p.stock || 0)}).`);
+  if (!whaleModeV131() && next > Number(p.stock || 0) && current <= Number(p.stock || 0)) showToast(`Stock −${projectedStockV131(p,next).missing}. La diferencia queda por entregar.`);
   if (next === 0) { delete _cart[productId]; delete _cartPrices[productId]; }
   else _cart[productId] = next;
   renderCatalogGrid();
@@ -776,7 +850,8 @@ function renderCartBar() {
     return s + (p ? priceForCurrentMode(p) * qty : 0);
   }, 0);
   const manual = manualCountV7();
-  bar.innerHTML = `<div class="cartBarInfo"><span class="cartCount">${count} ítem(s)${manual ? ` · ${manual} manual` : ''}</span><span class="cartTotal">${fmtMoney(total)}</span></div><button class="btn" id="goToCheckout">Continuar</button>`;
+  const missing = Object.entries(_cart).reduce((sum,[id,qty])=>sum+projectedStockV131(AppState.products.find(p=>p.id===id),qty).missing,0);
+  bar.innerHTML = `<div class="cartBarInfo"><span class="cartCount">${count} ítem(s)${manual ? ` · ${manual} manual` : ''}${missing?` <small class="nv11Short" title="Unidades que faltan: ${missing}">Stock −${missing}</small>`:''}</span><span class="cartTotal">${fmtMoney(total)}</span></div><button class="btn" id="goToCheckout">${whaleModeV131()?'Revisar pedido':'Continuar'}</button>`;
   $('#goToCheckout', bar).addEventListener('click', openCheckoutSheet);
 }
 
@@ -851,9 +926,12 @@ function openCheckoutSheet() {
   const initialClientV827 = draftV827.source==='commercial' ? {name:draftV827.name,phone:draftV827.phone} : preClientV827;
   const carryV11 = window._ckCarryV11 || null; window._ckCarryV11 = null;
   const editSaleV11 = (carryV11 && carryV11.edit) || window._editSaleV11 || null; window._editSaleV11 = null;
-  const operation = { id: draftV827.source==='commercial' ? draftV827.saleId : uid('sale'), documentNumber: '', client: preClientV827, sale: null, submitting: false, saved: false, stage: 'payment', preferredPaymentMethod: String(draftV827.paymentMethod || '') };
+  const wholesaleDraftV131=whaleModeV131()&&!editSaleV11&&draftV827.source!=='commercial';
+  const activeWhV131=wholesaleDraftV131?_nvWhOpen:null;
+  const operation = { whId:activeWhV131?.id||null,whRevision:Number(activeWhV131?.revision||0),whBusy:false,id: activeWhV131?'nvwh-'+activeWhV131.id:draftV827.source==='commercial' ? draftV827.saleId : uid('sale'), documentNumber: '', client: preClientV827, sale: null, submitting: false, saved: false, stage: 'payment', preferredPaymentMethod: String(draftV827.paymentMethod || '') };
   const html = `
-    <h2>Confirmar venta <span class="x" id="closeSheet">✕</span></h2>
+    <h2>${wholesaleDraftV131?'Pedido mayorista':'Confirmar venta'} <span class="x" id="closeSheet">✕</span></h2>
+    ${wholesaleDraftV131?'<p class="muted">Pendiente de entrega y pago. Guardar no descuenta inventario.</p>':''}
     <div class="sectiontitle2"><span>Productos (${saleItemsPreview.length})</span></div>
     ${shortageSummaryV11(saleItemsPreview)}${saleItemsPreview.map(i => `<div class="histitem priceLine ${i.priceSource}"><div class="l"><div class="pname">${escapeHtml(i.productName)} ${salePriceBadgeV7({source:i.priceSource, sign:i.priceAdjustmentType})}</div><div class="meta">${i.qty} × ${fmtMoney(i.unitPrice)} · ${salePriceLabelV7({source:i.priceSource, sign:i.priceAdjustmentType, adjustmentAmount:i.priceAdjustmentAmount, groupName:i.groupName})}</div>${i.manualPriceReason ? `<small class="priceReason">${escapeHtml(i.manualPriceReason)}</small>` : ''}${shortNoteV11(i)}<div class="ckQtyV11"><button type="button" data-ck-act="dec" data-ck-pid="${escapeHtml(i.productId)}" aria-label="Quitar una unidad">−</button><b>${i.qty}</b><button type="button" data-ck-act="inc" data-ck-pid="${escapeHtml(i.productId)}" aria-label="Agregar una unidad">+</button><button type="button" class="del" data-ck-act="del" data-ck-pid="${escapeHtml(i.productId)}">Quitar</button></div></div><div class="r">${fmtMoney(i.subtotal)}</div></div>`).join('')}
     ${(discounts || surcharges) ? `<div class="priceSummaryBox"><span>Rebajas: <b>${fmtMoney(discounts)}</b></span><span>Recargos: <b>${fmtMoney(surcharges)}</b></span></div>` : ''}
@@ -862,11 +940,11 @@ function openCheckoutSheet() {
     <div class="field"><label>Nombre del cliente <small>(opcional si paga todo)</small></label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="ck_clientname" autocomplete="off" placeholder="Ej: Juan Pérez" value="${initialClientV827 ? escapeHtml(initialClientV827.name || initialClientV827.businessName || '') : ''}"><button type="button" class="miniClientPick hidden" id="pickClientV723" aria-controls="ckClientSuggestionsV802" aria-expanded="false" aria-label="Mostrar clientes que coinciden"></button></div><div id="ckClientSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
     <div class="field"><label>Número de teléfono</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="ck_clientphone" autocomplete="off" placeholder="Ej: 71234567" value="${initialClientV827 ? escapeHtml(initialClientV827.phone || initialClientV827.whatsapp || '') : ''}"><button type="button" class="waIconBtnV723" id="ckClientWaV723"><span class="waLogoV725">☎</span></button></div></div>
     ${(_saleType === 'market') ? `<button type="button" class="btn outline block" id="registerWholesaleV725">Registrar datos de mayorista</button>` : ''}
-    <section class="nv771DeliveryToggle"><label><input id="ck_requiresDeliveryV771" type="checkbox"><span><strong>Requiere entrega</strong><small>Crear una entrega pendiente para planificarla en una ruta.</small></span></label><div id="ck_deliveryFieldsV771" class="hidden"><div class="field-row"><div class="field"><label>Fecha solicitada</label><input id="ck_deliveryDateV771" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Prioridad</label><select id="ck_deliveryPriorityV771"><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></div></div><div class="field"><label>Dirección de entrega</label><input id="ck_deliveryAddressV771" value="${initialClientV827 ? escapeHtml(initialClientV827.address || initialClientV827.locationLabel || '') : ''}" placeholder="Dirección, zona o referencia"></div><div class="field"><label>Observación de entrega</label><textarea id="ck_deliveryNotesV771" placeholder="Horario, persona de contacto o indicación especial"></textarea></div></div></section>
+    <section class="nv771DeliveryToggle ${wholesaleDraftV131?'hidden':''}"><label><input id="ck_requiresDeliveryV771" type="checkbox"><span><strong>Requiere entrega</strong><small>Crear una entrega pendiente para planificarla en una ruta.</small></span></label><div id="ck_deliveryFieldsV771" class="hidden"><div class="field-row"><div class="field"><label>Fecha solicitada</label><input id="ck_deliveryDateV771" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Prioridad</label><select id="ck_deliveryPriorityV771"><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></div></div><div class="field"><label>Dirección de entrega</label><input id="ck_deliveryAddressV771" value="${initialClientV827 ? escapeHtml(initialClientV827.address || initialClientV827.locationLabel || '') : ''}" placeholder="Dirección, zona o referencia"></div><div class="field"><label>Observación de entrega</label><textarea id="ck_deliveryNotesV771" placeholder="Horario, persona de contacto o indicación especial"></textarea></div></div></section>
     <div class="totalbox"><span class="lbl">Total a cobrar</span><span class="val">${fmtMoney(total)}</span></div>
     <div id="ckPaymentSummaryV826">${paymentChoiceSummaryV826(null,total)}</div>
     <div id="ckSaleErrorV829" class="hidden"></div>
-    <div class="actions stickyActions"><button class="btn block" id="confirmSale">Pagar</button></div>`;
+    <div class="actions stickyActions">${wholesaleDraftV131?`<button type="button" id="nvWhSave" class="btn ${activeWhV131?'outline':''}">${activeWhV131?'Guardar cambios':'Guardar pedido'}</button>`:''}<button class="btn block ${wholesaleDraftV131&&!activeWhV131?'hidden':''}" id="confirmSale">${wholesaleDraftV131?'Confirmar entrega y pago':'Pagar'}</button></div>`;
   openSheet(html, (overlay, close) => {
     $('#closeSheet', overlay).addEventListener('click', () => { if (!operation.submitting) close(); });
     const fillClientV723 = (c) => {
@@ -930,6 +1008,18 @@ function openCheckoutSheet() {
     $('#ck_requiresDeliveryV771', overlay)?.addEventListener('change', event => {
       $('#ck_deliveryFieldsV771', overlay)?.classList.toggle('hidden', !event.target.checked);
     });
+    const saveWh = $('#nvWhSave',overlay);
+    saveWh?.addEventListener('click', async () => {
+      if(operation.submitting || operation.whBusy || operation.saved)return;
+      operation.whBusy=true;saveWh.disabled=true;
+      try{
+        await nvWhSaveV131(operation,$('#ck_clientname',overlay).value.trim(),$('#ck_clientphone',overlay).value.trim(),saleItemsPreview);
+        showToast('Pedido guardado. No se descontó stock ni se emitió recibo.');
+        _nvWhOpen=null;_cart={};_cartPrices={};_saleDraftV827=null;
+        close();renderVender();
+      }catch(e){showToast(e?.message||'No se pudo guardar el pedido.','error')}
+      finally{operation.whBusy=false;saveWh.disabled=false;}
+    });
     const renderPaymentChoiceV826 = () => {
       const box = $('#ckPaymentSummaryV826', overlay);
       if (box) {
@@ -980,7 +1070,7 @@ function openCheckoutSheet() {
       overlay.querySelector('h2')?.insertAdjacentElement('afterend', notice);
     }
     $('#confirmSale', overlay).addEventListener('click', async () => {
-      if (operation.submitting) return;
+      if (operation.submitting || operation.whBusy) return;
       const btn = $('#confirmSale', overlay);
       let clientName = $('#ck_clientname', overlay).value.trim();
       const clientPhone = $('#ck_clientphone', overlay).value.trim();
@@ -989,7 +1079,7 @@ function openCheckoutSheet() {
         close();
         const receiptResult = await openSaleReceiptSafeV829(latestSaleV11(operation.sale));
         if (!receiptResult.ok) showToast(`La venta está guardada, pero no se pudo abrir el recibo: ${receiptResult.message}`, 'error');
-        _cart = {}; _cartPrices = {}; _saleDraftV827 = null; renderVender();
+        _cart = {}; _cartPrices = {}; _saleDraftV827 = null; _nvWhOpen=null; renderVender();
         return;
       }
       if (editSaleV11 && !operation.paymentChoice) {
@@ -998,14 +1088,24 @@ function openCheckoutSheet() {
         operation.paymentChoice = { method: editSaleV11.paymentMethod || 'cash', amountPaid: paidKeep, paymentStatus: paidKeep >= total - .009 ? 'paid' : (paidKeep > 0 ? 'partial' : 'pending'), pendingReason: paidKeep < total - .009 ? 'Saldo pendiente tras editar la venta' : '', verificationStatus: 'not_required' };
       }
       if (!operation.paymentChoice) {
+        if(wholesaleDraftV131){
+          if(!operation.whId)return showToast('Guarda el pedido antes de confirmar entrega y pago.','error');
+          const missing=rawItems.reduce((n,i)=>n+projectedStockV131(i.product,i.qty).missing,0);
+          if(missing)return showToast('Stock −'+missing+'. Ajusta lo que realmente entregaste o repón stock.','error');
+          operation.whBusy=true;btn.disabled=true;
+          try{await nvWhSaveV131(operation,clientName,clientPhone,saleItemsPreview)}
+          catch(e){showToast(e?.message||'No se pudo actualizar el pedido.','error');return;}
+          finally{operation.whBusy=false;btn.disabled=false;}
+        }
         const choice = await openPaymentMethodSelectorV826({ total, clientName: clientName || 'Cliente ocasional', qrUrl: paymentQrSourceV826(), initial: operation.preferredPaymentMethod ? { method: operation.preferredPaymentMethod } : null });
         if (!choice) return;
         operation.paymentChoice = choice;
         renderPaymentChoiceV826();
-        btn.textContent = 'Confirmar venta';
+        btn.textContent = wholesaleDraftV131?'Registrar entrega y pago':'Confirmar venta';
         return;
       }
       const pendingV11 = roundBs(Math.max(0, total - Number(operation.paymentChoice.amountPaid || 0)));
+      if(wholesaleDraftV131&&pendingV11>.009){operation.paymentChoice=null;renderPaymentChoiceV826();btn.textContent='Confirmar entrega y pago';return showToast('El pedido sigue pendiente. Confirma solo cuando recibas el pago completo.','error');}
       if (!clientName) {
         if (pendingV11 > 0.009) { $('#ck_clientname', overlay).focus(); return showToast('Para dejar saldo pendiente necesito el nombre del cliente.', 'error'); }
         clientName = 'Cliente ocasional';
@@ -1044,6 +1144,7 @@ function openCheckoutSheet() {
           }
           operation.sale = {
             id: operation.id,
+            ...(wholesaleDraftV131?{wholesaleOrderId:operation.whId,wholesaleRevision:operation.whRevision,wholesaleDelivered:true}:{}),
             documentNumber: operation.documentNumber,
             receiptNumber: operation.documentNumber,
             paymentMethod: paymentChoice.method,
@@ -1141,7 +1242,7 @@ function openCheckoutSheet() {
         operation.stage = 'receipt';
         const receiptResult = await openSaleReceiptSafeV829(latestSaleV11(operation.sale));
         if (!receiptResult.ok) showToast(`La venta se guardó, pero no se abrió el recibo: ${receiptResult.message}`, 'error');
-        _cart = {}; _cartPrices = {}; _saleDraftV827 = null; renderVender();
+        _cart = {}; _cartPrices = {}; _saleDraftV827 = null; _nvWhOpen=null; renderVender();
       } catch (err) {
         operation.submitting = false; btn.disabled = false; btn.textContent = operation.saved ? 'Abrir recibo guardado' : 'Verificar y reintentar';
         const message = window.messageFromError ? messageFromError(err, 'No se pudo registrar la venta.') : (err.message || 'No se pudo registrar la venta.');
@@ -1156,7 +1257,8 @@ function openCheckoutSheet() {
 
 function startSaleWithProduct(productId) {
   AppState.currentTab = 'vender';
-  _saleDraftV827 = null;
+  if(_nvWhOpen)_saleType='unit';
+  _nvWhOpen=null;_saleDraftV827 = null;
   _cart = { [productId]: 1 };
   render();
 }
@@ -1172,7 +1274,7 @@ function prepareSaleDraftV827(options = {}) {
     nextCart[product.id] = qty;
   });
   if (!Object.keys(nextCart).length) { showToast('No se encontró un producto válido para preparar la venta.', 'error'); return false; }
-  _cart = nextCart; _cartPrices = {};
+  _nvWhOpen=null;_cart = nextCart; _cartPrices = {};
   if (['unit','market','representative_transfer','reseller_unit','reseller_wholesale'].includes(String(options.saleType || ''))) _saleType = String(options.saleType);
   requested.forEach(item=>{const product=(AppState.products||[]).find(p=>String(p.id)===String(item.productId||''));if(!product)return;const base=Number(item.unitPrice||0)||Number(window.unitPrice?unitPrice(product):product.price||0);const manual=Number(item.manualPrice||0);if(manual>0&&Math.abs(manual-base)>.009){_cartPrices[product.id]={manualPrice:roundBs(manual),mode:item.adjustmentMode||'final',rawValue:item.adjustmentValue??null,reason:String(item.adjustmentReason||options.note||'Precio preparado por el Asistente IA'),basePrice:base,createdAt:Date.now()};}});
   const client = (AppState.clients || []).find(c => String(c.id) === String(options.clientId || '')) || null;
@@ -1189,7 +1291,7 @@ window.nv123PrepareSale=function(q,saleId){
  if(!window.isAdmin?.()||sellerMode()||!/^nv123-[0-9a-f-]{36}$/.test(String(saleId))||!Array.isArray(q?.items)||!q.items.length)return false;
  if(Object.keys(_cart).length&&!confirm('Hay un carrito abierto. ¿Reemplazarlo por el pedido confirmado?'))return false;
  const cart={};for(const i of q.items){const p=AppState.products.find(x=>x.id===i.id);if(!p||!Number.isSafeInteger(i.quantity)||i.quantity<1||unitPrice(p)!==i.unit_price||Number(p.stock)<i.quantity){showToast('Precio, producto o stock cambió. Revisa el pedido antes de vender.','error');return false;}cart[i.id]=i.quantity;}
- _cart=cart;_cartPrices={};_saleType='unit';_saleSelectedGroup=null;window._editSaleV11=null;window._ckCarryV11=null;
+ _nvWhOpen=null;_cart=cart;_cartPrices={};_saleType='unit';_saleSelectedGroup=null;window._editSaleV11=null;window._ckCarryV11=null;
  _saleDraftV827={source:'commercial',saleId,actor:AppState.session.onlineUserId,name:q.name,phone:q.phone,total:q.total,items:q.items};AppState.currentTab='vender';if(window.render)render();else renderVender();setTimeout(()=>{if(_saleDraftV827?.saleId===saleId&&AppState.currentTab==='vender')openCheckoutSheet();},180);return true;
 };
 Object.assign(window, {

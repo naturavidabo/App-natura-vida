@@ -1,0 +1,11 @@
+const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'..','js/sales.js'),'utf8');
+const a=source.indexOf('function projectedStockV131('),b=source.indexOf('async function nvWhOrdersV131',a);
+const {projectedStockV131,nvWhNoteV131}=new Function(source.slice(a,b)+';return {projectedStockV131,nvWhNoteV131};')();
+assert.deepEqual(projectedStockV131({stock:2},6),{available:2,missing:4});
+assert.match(nvWhNoteV131({stock:2},6),/Stock −4/);
+assert.equal(nvWhNoteV131({stock:2},2),'');
+assert.match(source,/Guardar pedido/);
+assert.match(source,/Confirmar entrega y pago/);
+assert.match(source,/wholesaleDelivered:true/);
+console.log('Pedido mayorista y faltante de uso interno: OK');
