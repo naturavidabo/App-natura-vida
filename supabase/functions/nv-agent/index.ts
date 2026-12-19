@@ -138,7 +138,7 @@ Deno.serve(async req=>{
    }
    if(body.action!=='commercial_transition'||!enabled('NV12_WRITES_ENABLED')||body.confirmed!==true||!['quote','confirm','cancel'].includes(body.transition)||!Number.isSafeInteger(body.revision)||body.revision<0)return reply(400,{error:'Operación comercial no autorizada'});
    const {data,error}=await sb.rpc('nv123_transition',{p_actor:actor,p_id:body.id,p_action:body.transition,p_revision:body.revision,p_quote:quote});
-   if(error){if(error.code==='P0001')return reply(409,{error:'El estado, precio o stock cambió. Actualiza antes de repetir.'});throw Error('DB_ERROR');}
+   if(error){if(['P0001','55P03'].includes(error.code))return reply(409,{error:'El estado, precio o stock cambió. Actualiza antes de repetir.'});throw Error('DB_ERROR');}
    return reply(200,{order:data});
   }
   if(body.action==='business_query'){
@@ -157,7 +157,15 @@ Deno.serve(async req=>{
   if(body.action==='propose_command'||body.action==='propose_price'){
    const cmd=parseCommand(body.question);
    if(!cmd)return reply(200,{question:commandGuidance(body.question)});
-   return reply(200,{...proposal(cmd,await commandCatalog(sb),typeof body.selected_id==='string'?body.selected_id:null),can_apply:enabled('NV12_WRITES_ENABLED')});
+   const prepared=proposal(cmd,await commandCatalog(sb),typeof body.selected_id==='string'?body.selected_id:null);
+   if(cmd.kind==='stock'&&prepared.draft){
+    const result=await checked(sb.rpc('nv131_stock_balance',{p_product:prepared.draft.product_id}));
+    const physical=Number(result?.physical),committed=Number(result?.committed);
+    if(result?.valid!==true||result.physical==null||result.committed==null||!Number.isSafeInteger(physical)||!Number.isSafeInteger(committed)||committed<0||committed>1000000000||physical!==prepared.draft.before)
+     return reply(200,{question:'No pude verificar el saldo actual y sus faltantes. No se modificó nada. Vuelve a preparar la orden.'});
+    Object.assign(prepared.draft,{committed,available_before:physical-committed,available_after:prepared.draft.after-committed});
+   }
+   return reply(200,{...prepared,can_apply:enabled('NV12_WRITES_ENABLED')});
   }
   if(body.action==='apply_command'||body.action==='set_public_price'){
    const kind=body.action==='set_public_price'?'price':body.kind;
@@ -166,8 +174,11 @@ Deno.serve(async req=>{
    if(!enabled('NV12_WRITES_ENABLED'))return reply(400,{code:'WRITES_DISABLED',error:'Los cambios por asistente están en pausa.'});
    if(body.confirmed!==true||!uuid(body.request_id)||typeof body.product_id!=='string'||!['price','stock'].includes(kind)||typeof before!=='number'||typeof after!=='number'||!Number.isFinite(before)||!Number.isFinite(after)||before<0||after<=0)return reply(400,{error:'Operación no habilitada o inválida'});
    if(kind==='stock'&&(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||!Number.isSafeInteger(body.delta)||body.delta<=0||after-before!==body.delta))return reply(400,{error:'Ingreso de stock inválido'});
-   const {data,error}=await sb.rpc('nv12_apply_command',{p_actor:actor,p_request:body.request_id,p_product:body.product_id,p_kind:kind,p_expected:before,p_after:after});
-   if(error){if(error.code==='P0001')return reply(409,{error:'El valor cambió, el producto no está disponible o la solicitud no coincide. Consulta el estado antes de generar otra orden.'});throw Error('DB_ERROR');}
+   if(kind==='stock'&&(!Number.isSafeInteger(body.committed)||body.committed<0||body.committed>1000000000))return reply(409,{error:'Vuelve a preparar la orden para verificar el saldo actual.'});
+   const {data,error}=kind==='stock'
+    ?await sb.rpc('nv131_apply_stock_balance',{p_actor:actor,p_request:body.request_id,p_product:body.product_id,p_before:before,p_after:after,p_committed:body.committed})
+    :await sb.rpc('nv12_apply_command',{p_actor:actor,p_request:body.request_id,p_product:body.product_id,p_kind:kind,p_expected:before,p_after:after});
+   if(error){if(['P0001','55P03'].includes(error.code))return reply(409,{error:'El valor cambió, el producto no está disponible o la solicitud no coincide. Consulta el estado antes de generar otra orden.'});throw Error('DB_ERROR');}
    return reply(200,{result:data});
   }
   if(body.action==='command_status'&&uuid(body.request_id)){

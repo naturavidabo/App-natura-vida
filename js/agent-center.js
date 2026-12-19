@@ -13,13 +13,14 @@
  setInterval(()=>{if(!active()||sessionActor!==actor()){if(panel?.open)panel.close();if(commandPanel?.open)commandPanel.close();}},500);
  function button(text,fn){const b=el('button',text);b.type='button';b.className='btn';b.onclick=async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){alert(e.message);}finally{b.disabled=false;}};return b;}
  const price=v=>`Bs ${Number(v).toFixed(2)}`;
+ const stockValue=(order,when)=>Number.isSafeInteger(order['available_'+when])?order['available_'+when]:order[when];
  const amount=(d,v)=>d.kind==='price'?price(v):`${v} unidades`;
  function describe(d){return `${d.product_name} · SKU ${d.sku||'sin SKU'} · ${d.kind==='price'?'Precio público':'Stock central'}: ${amount(d,d.before)} → ${amount(d,d.after)}${d.kind==='stock'?` (+${d.delta})`:''}`;}
  function draftCard(d){
   const box=el('div');box.className='nvStockReviewV131';
   const title=el('div');title.append(el('strong',d.product_name||'Producto'),el('small','SKU: '+(d.sku||'sin código')));
   const metrics=el('dl');
-  const values=d.kind==='stock'?[['Stock actual',amount(d,d.before)],['Vas a sumar','+'+amount(d,d.delta)],['Stock final',amount(d,d.after)]]:[['Precio actual',amount(d,d.before)],['Precio final',amount(d,d.after)]];
+  const values=d.kind==='stock'?[['Stock actual',amount(d,stockValue(d,'before'))],['Ingreso','+'+amount(d,d.delta)],['Stock final',amount(d,stockValue(d,'after'))]]:[['Precio actual',amount(d,d.before)],['Precio final',amount(d,d.after)]];
   for(const [k,v] of values){const group=el('div');group.append(el('dt',k),el('dd',v));metrics.append(group);}
   box.append(title,metrics);return box;
  }
@@ -56,7 +57,7 @@
   const draftArea=el('section');draftArea.id='nv12Draft';
   function setBusy(v){busy=v;input.disabled=v;prepareBtn.disabled=v;}
   function clearDraft(){draftArea.replaceChildren();}
-  function showDone(result,synced){clearDraft();status.textContent=`Guardado en Supabase: ${result.product_name||''} · ${amount(result,result.before)} → ${amount(result,result.after)}. ${result.movement_id?'Movimiento registrado. ':''}${synced?'':'Actualiza el inventario para ver los nuevos datos.'}`;prepareBtn.disabled=false;input.disabled=false;}
+  function showDone(result,synced){clearDraft();status.textContent=`Guardado en Supabase: ${result.product_name||''} · ${amount(result,stockValue(result,'before'))} → ${amount(result,stockValue(result,'after'))}. ${result.movement_id?'Movimiento registrado. ':''}${synced?'':'Actualiza el inventario para ver los nuevos datos.'}`;prepareBtn.disabled=false;input.disabled=false;}
   async function finish(pending,result){if(!result||result.request_id!==pending.request_id||result.product_id!==pending.product_id||result.kind!==pending.kind||Number(result.before)!==pending.before||Number(result.after)!==pending.after)throw Error('Respuesta no verificable; consulta el estado antes de repetir.');if(actor()!==sessionActor||!active())return;clearPending();const synced=await syncResult(pending);showDone(result,synced);}
   async function apply(pending){if(busy||!active()||actor()!==sessionActor)return;setBusy(true);try{savePending(pending);status.textContent='Guardando…';const r=await call('admin',{...pending,action:'apply_command',confirmed:true});await finish(pending,r.result);}catch(e){status.textContent='Resultado no confirmado. '+e.message+' No crees otra orden: consulta o reintenta la misma solicitud.';renderPending(pending,e.status===409||e.code==='WRITES_DISABLED');}finally{setBusy(false);if(readPending()) {prepareBtn.disabled=true;input.disabled=true;}}}
   function renderPending(pending,rejected=false){clearDraft();input.disabled=true;prepareBtn.disabled=true;draftArea.append(draftCard(pending),button('Consultar estado',async()=>{const r=await call('admin',{action:'command_status',request_id:pending.request_id});if(r.result)await finish(pending,r.result);else status.textContent='Aún no hay operación confirmada. Reintenta esta misma solicitud; no generes otra.';}),button('Reintentar misma solicitud',()=>apply(pending)));if(rejected)draftArea.append(button('Descartar solicitud rechazada',async()=>{const r=await call('admin',{action:'command_status',request_id:pending.request_id});if(r.result)return finish(pending,r.result);clearPending();clearDraft();input.disabled=false;prepareBtn.disabled=false;status.textContent='Solicitud rechazada sin registro. Prepara otra con valores actuales.';}));}
