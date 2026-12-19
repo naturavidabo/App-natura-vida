@@ -772,6 +772,11 @@ function loadSaleIntoCartV11(sale, editMode = false) {
   setTimeout(openCheckoutSheet, 150);
 }
 
+function isWholesalePriceModeV131(){return ['market','reseller_wholesale','wholesale'].includes(_saleType);}
+function salePriceModeBadgeV131(){
+  return isWholesalePriceModeV131()?'<span class="nv131WholesalePriceBadge">Precio mayorista</span>':'';
+}
+
 function renderVender() {
   $('#fabAdd').classList.add('hidden');
   const main = $('#mainArea');
@@ -783,9 +788,9 @@ function renderVender() {
   const groupsEnabled = (sellerMode() || AppState.settings.priceGroupsEnabled) && AppState.priceGroups.length > 0;
   main.innerHTML = `
     ${sellerMode() ? `
-      <section class="salesCleanHeader"><div><span class="eyebrow">Ventas</span><h1>Registrar venta</h1></div><small>Puedes negociar precios por producto.</small></section>
+      <section class="salesCleanHeader ${isWholesalePriceModeV131()?'nv131WholesaleTone':''}"><div><span class="eyebrow">Ventas</span><h1>Registrar venta</h1>${salePriceModeBadgeV131()}</div><small>Puedes negociar precios por producto.</small></section>
       <div class="saletoggle salesChannelToggle cleanSaleToggle"><button data-type="reseller_unit" class="${_saleType === 'reseller_unit' ? 'active' : ''}">Unitaria</button><button data-type="reseller_wholesale" class="${_saleType === 'reseller_wholesale' ? 'active' : ''}">Mayorista</button></div>` : `
-      <section class="salesCleanHeader"><div><span class="eyebrow">Ventas</span><h1>Registrar venta</h1></div><small>Precio base, grupo o precio manual por producto.</small></section>
+      <section class="salesCleanHeader ${isWholesalePriceModeV131()?'nv131WholesaleTone':''}"><div><span class="eyebrow">Ventas</span><h1>Registrar venta</h1>${salePriceModeBadgeV131()}</div><small>Precio base, grupo o precio manual por producto.</small></section>
       <div class="saletoggle salesChannelToggle cleanSaleToggle"><button data-type="unit" class="${_saleType === 'unit' ? 'active' : ''}">Unitaria</button><button data-type="market" class="${_saleType === 'market' ? 'active' : ''}">Mayorista</button><button data-type="representative_transfer" class="${_saleType === 'representative_transfer' ? 'active' : ''}">Representantes</button></div>`}
     ${backorderChipV11()}${salesToolboxV770()}
     ${((_saleType === 'market' || _saleType === 'representative_transfer') || sellerMode()) && groupsEnabled ? `
@@ -889,7 +894,8 @@ function renderCartBar() {
   }, 0);
   const manual = manualCountV7();
   const missing = Object.entries(_cart).reduce((sum,[id,qty])=>sum+projectedStockV131(AppState.products.find(p=>p.id===id),qty).missing,0);
-  bar.innerHTML = `<div class="cartBarInfo"><span class="cartCount">${count} ítem(s)${manual ? ` · ${manual} manual` : ''}${missing?` <small class="nv11Short" title="Unidades que faltan: ${missing}">Stock −${missing}</small>`:''}</span><span class="cartTotal">${fmtMoney(total)}</span></div><button class="btn" id="goToCheckout">${whaleModeV131()?'Revisar pedido':'Continuar'}</button>`;
+  bar.classList.toggle('nv131WholesaleTone',isWholesalePriceModeV131());
+  bar.innerHTML = `<div class="cartBarInfo">${salePriceModeBadgeV131()}<span class="cartCount">${count} ítem(s)${manual ? ` · ${manual} manual` : ''}${missing?` <small class="nv11Short" title="Unidades que faltan: ${missing}">Stock −${missing}</small>`:''}</span><span class="cartTotal">${fmtMoney(total)}</span></div><button class="btn" id="goToCheckout">${whaleModeV131()?'Revisar pedido':'Continuar'}</button>`;
   $('#goToCheckout', bar).addEventListener('click', openCheckoutSheet);
 }
 
@@ -969,6 +975,7 @@ function openCheckoutSheet() {
   const operation = { whId:activeWhV131?.id||null,whRevision:Number(activeWhV131?.revision||0),whBusy:false,id: activeWhV131?'nvwh-'+activeWhV131.id:draftV827.source==='commercial' ? draftV827.saleId : uid('sale'), documentNumber: '', client: preClientV827, sale: null, submitting: false, saved: false, stage: 'payment', preferredPaymentMethod: String(draftV827.paymentMethod || '') };
   const html = `
     <h2>${wholesaleDraftV131?'Pedido mayorista':'Confirmar venta'} <span class="x" id="closeSheet">✕</span></h2>
+    ${isWholesalePriceModeV131()?`<div class="nv131WholesaleTone nv131CheckoutTone">${salePriceModeBadgeV131()}</div>`:''}
     ${wholesaleDraftV131?'<p class="muted">Pendiente de entrega y pago. Guardar no descuenta inventario.</p>':''}
     <div class="sectiontitle2"><span>Productos (${saleItemsPreview.length})</span></div>
     ${shortageSummaryV11(saleItemsPreview)}${saleItemsPreview.map(i => `<div class="histitem priceLine ${i.priceSource}"><div class="l"><div class="pname">${escapeHtml(i.productName)} ${salePriceBadgeV7({source:i.priceSource, sign:i.priceAdjustmentType})}</div><div class="meta">${i.qty} × ${fmtMoney(i.unitPrice)} · ${salePriceLabelV7({source:i.priceSource, sign:i.priceAdjustmentType, adjustmentAmount:i.priceAdjustmentAmount, groupName:i.groupName})}</div>${i.manualPriceReason ? `<small class="priceReason">${escapeHtml(i.manualPriceReason)}</small>` : ''}${shortNoteV11(i)}<div class="ckQtyV11"><button type="button" data-ck-act="dec" data-ck-pid="${escapeHtml(i.productId)}" aria-label="Quitar una unidad">−</button><b>${i.qty}</b><button type="button" data-ck-act="inc" data-ck-pid="${escapeHtml(i.productId)}" aria-label="Agregar una unidad">+</button><button type="button" class="del" data-ck-act="del" data-ck-pid="${escapeHtml(i.productId)}">Quitar</button></div></div><div class="r">${fmtMoney(i.subtotal)}</div></div>`).join('')}

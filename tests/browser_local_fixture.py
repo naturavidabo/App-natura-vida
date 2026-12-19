@@ -45,6 +45,20 @@ with sync_playwright() as p:
     page.evaluate("() => {const store={};Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]??null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>{delete store[k]}}});window.fetch=async(url,opts)=>{if(String(url).startsWith('data:'))return new Response(await (await (new XMLHttpRequest())).response);if(!String(url).includes('/functions/v1/nv-agent/'))throw Error('red bloqueada en fixture');const x=await fixtureBackend(JSON.parse(opts.body),opts.headers.Authorization);if(x.cut)throw Error('Conexión interrumpida');return {ok:x.status<400,status:x.status,json:async()=>x.data};};if(!crypto.randomUUID)crypto.randomUUID=()=>{const a=crypto.getRandomValues(new Uint8Array(16));a[6]=(a[6]&15)|64;a[8]=(a[8]&63)|128;const h=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)};}")
     page.set_content(fixture,wait_until='load');page.locator('.invCard').wait_for();page.locator('.editBtn').click();page.locator('#f_stock').wait_for();assert page.locator('#f_stock').input_value()=='10';page.locator('#cancelForm').click();assert page.locator('.overlay').count()==0
     print('Inventario: botón Editar abre formulario con stock correcto; Cancelar cierra sin guardar.')
+    page.evaluate('renderVender()')
+    assert page.locator('.salesCleanHeader .nv131WholesalePriceBadge').count()==0
+    page.locator('button[data-type=market]').click()
+    assert page.locator('.salesCleanHeader .nv131WholesalePriceBadge').inner_text()=='Precio mayorista'
+    assert page.locator('.salesCleanHeader').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(237, 247, 239)'
+    page.locator('.qtyPlus').click()
+    assert page.locator('#cartBar.nv131WholesaleTone .nv131WholesalePriceBadge').is_visible()
+    page.locator('#goToCheckout').click()
+    assert page.locator('.nv131CheckoutTone').is_visible()
+    page.locator('#closeSheet').click()
+    page.locator('.qtyMinus').click()
+    page.locator('button[data-type=unit]').click()
+    assert page.locator('.salesCleanHeader .nv131WholesalePriceBadge').count()==0
+    print('Modo de venta: Mayorista se distingue en cabecera, carrito y confirmación; Unitaria vuelve al estilo habitual.')
     page.evaluate('renderVender()');page.locator('#salesCollectV770').click();assert page.evaluate('window.lastNav')=='por-cobrar';page.locator('.qtyPlus').click();assert page.locator('.qtyVal').inner_text()=='1';page.locator('.qtyPlus').click();assert page.locator('.qtyVal').inner_text()=='2';page.locator('.qtyMinus').click();assert page.locator('.qtyVal').inner_text()=='1';page.locator('#goToCheckout').click();page.locator('#confirmSale').wait_for();assert '60' in page.locator('.totalbox').inner_text();page.locator('#closeSheet').click();print('Ventas: Por cobrar navega al destino; +/−, total y Continuar abren confirmación; cierre sin registrar venta.')
     page.evaluate('void (window.payChoice=null,openPaymentMethodSelectorV826({total:60,clientName:"Cliente ficticio"}).then(x=>window.payChoice=x))');page.locator('#nvPayShowPartial').click();page.locator('#nv826CashAmount').fill('30');page.locator('#nv826ApplyPayment').click();page.wait_for_function('window.payChoice!==null');assert page.evaluate('window.payChoice.amountPaid')==30;print('Cobro: selector de efectivo, parcial Bs 30, resultado de selección.')
     page.locator('#salesRecentV11').click();page.locator('[data-sale="sale-fixture"]').click();page.locator('#saleActPayV11').click();page.locator('[data-q="half"]').click();page.locator('#adjConfirmV11').click();page.wait_for_function('window.paymentCalls?.length===1');assert page.evaluate('window.paymentCalls[0].paid')==30;print('Cobro existente: Últimas → Cambiar lo cobrado → Mitad → Guardar llama adaptador ficticio con Bs 30.')

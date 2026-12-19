@@ -3366,3 +3366,8 @@ body.nv10 #cloudStatusBadge.nv807ConnectionCapsule b::after{content:none!importa
 
 body.nv10 .v802MapActions:has(#placePointV801){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 body.nv10 .v802MapActions:has(#placePointV801) button{min-height:44px;min-width:0;padding-inline:5px;white-space:normal}
+
+/* Venta mayorista: señal visual y textual sin alterar precios ni controles. */
+body.nv10 .salesCleanHeader.nv131WholesaleTone,body.nv10 .cartBar.nv131WholesaleTone,body.nv10 #cartBar.nv131WholesaleTone,.nv131CheckoutTone{background:#edf7ef!important;border-color:#bfd8c5!important}
+.nv131WholesalePriceBadge{display:inline-block;width:max-content;max-width:100%;margin-top:4px;padding:3px 8px;border-radius:999px;background:#dcefe0;color:#064b35;font-size:.7rem;font-weight:750;line-height:1.25}
+.nv131CheckoutTone{border:1px solid;border-radius:12px;padding:5px 8px;margin:0 0 8px}.nv131CheckoutTone .nv131WholesalePriceBadge{margin:0}
