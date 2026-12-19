@@ -56,3 +56,16 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const notApplied=await call({...paused.body.draft,action:'apply_command',confirmed:true});assert.equal(notApplied.status,400);assert.equal(notApplied.body.code,'WRITES_DISABLED');assert.equal(rows[0].stock,12);
  console.log('Parser + handler real: SKU, ambigüedad, permisos, confirmación, precio, stock, reintento y conflicto (DB ficticia; SQL no ejecutado).');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// A presentation identifies the item; it is not the number of items to add.
+const spoken=require('node:assert/strict');
+import('../supabase/functions/nv-agent/commands.mjs').then(({parseCommand,proposal})=>{
+ const command=parseCommand('Aumentar treinta frascos de 100 ml');
+ spoken.deepEqual(command,{kind:'stock',query:'100 ml',value:30});
+ const rows=[{id:'100',name:'Aceite de coco 100 ml · Prueba',sku:'PRUEBA-100',stock:'0.00'},
+ {id:'1000',name:'Aceite de coco 1000 ml · Prueba',sku:'PRUEBA-1000',stock:42}];
+ spoken.deepEqual(proposal(command,rows).choices.map(x=>x.id),['100']);
+ spoken.equal(proposal(command,rows,'100').draft.after,30);
+ for(const absent of [null,undefined,'',' '])spoken.equal(proposal(command,[{...rows[0],stock:absent}],'100').draft,undefined);
+ console.log('Stock: frase de frascos, presentación exacta y rechazo de un stock ausente.');
+}).catch(e=>{console.error(e);process.exitCode=1;});

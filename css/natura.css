@@ -3426,3 +3426,14 @@ dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-
 .nvAiToolsHeadV131 button{min-height:42px;min-width:42px;background:#edf7ef;color:#145638;border:0;border-radius:11px}
 .nvAiToolsDialogV131 .nvAiHeadActionsV824{margin:0 0 8px;justify-content:flex-start}
 body:has(.nvAiChatFirstV131.has-keyboard) nav.bottom{visibility:hidden}
+
+.nvStockCommandV131 #nv12Instruction{min-height:46px;margin:5px 0 7px}
+.nvStockCommandV131 #nv12CommandStatus{color:#2d6547;font-size:.84rem;margin:10px 0}
+.nvStockCommandV131 .nvStockPrepareV131{margin-bottom:1px}
+.nvStockReviewV131{background:#f4faf5;border:1px solid #d3e7d8;border-radius:15px;padding:12px;margin:6px 0 10px;color:#174734}
+.nvStockReviewV131 strong,.nvStockReviewV131 small{display:block}.nvStockReviewV131 small{margin-top:3px;color:#547361}
+.nvStockReviewV131 dl{margin:10px 0 0;display:flex;flex-wrap:wrap;gap:5px}.nvStockReviewV131 dl>div{flex:1 1 76px;background:#fff;border:1px solid #e0ece3;padding:6px;border-radius:10px}
+.nvStockReviewV131 dt{font-size:.67rem;color:#547361}.nvStockReviewV131 dd{font-size:.82rem;font-weight:800;margin:4px 0 0;overflow-wrap:anywhere}
+.nvStockReviewActionsV131{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.nvStockCommandV131 details{margin-top:12px;color:#32664a}.nvStockCommandV131 summary{cursor:pointer}
+.nvStockChoiceV131{margin-bottom:6px;text-align:left}
