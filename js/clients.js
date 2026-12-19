@@ -136,9 +136,17 @@ function clientSearchTextV723(client) {
 function clientSalesV723(clientOrId) {
   const id = typeof clientOrId === 'string' ? clientOrId : clientOrId && clientOrId.id;
   const c = typeof clientOrId === 'object' ? clientOrId : AppState.clients.find(x => x.id === id);
-  const phone = c ? normalizePhoneV723(c.phone) : '';
   const name = c ? normalizeSearch(c.name) : '';
-  return (AppState.sales || []).filter(s => (id && s.clientId === id) || (phone && normalizePhoneV723(s.clientPhone) === phone) || (name && normalizeSearch(s.clientName) === name));
+  if(!id)return [];
+  const sameName=(AppState.clients||[]).filter(x=>name&&normalizeSearch(x.name)===name);
+  return (AppState.sales || []).filter(s => {
+    const linked=String(s.clientId??s.client_id??'').trim();
+    if(linked)return linked===String(id);
+    if(!name||normalizeSearch(s.clientName)!==name)return false;
+    const salePhone=normalizePhoneV723(s.clientPhone||'');
+    const candidates=salePhone?sameName.filter(x=>normalizePhoneV723(x.phone||'')===salePhone):sameName;
+    return candidates.length===1&&String(candidates[0].id)===String(id);
+  });
 }
 function commercialStatusV723(client) {
   const sales = clientSalesV723(client).filter(s => !s.deletedAt);

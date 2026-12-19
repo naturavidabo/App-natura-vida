@@ -1003,7 +1003,7 @@ function openCheckoutSheet() {
   const editSaleV11 = (carryV11 && carryV11.edit) || window._editSaleV11 || null; window._editSaleV11 = null;
   const wholesaleDraftV131=whaleModeV131()&&!editSaleV11&&draftV827.source!=='commercial';
   const activeWhV131=wholesaleDraftV131?_nvWhOpen:null;
-  const operation = { whId:activeWhV131?.id||null,whRevision:Number(activeWhV131?.revision||0),whBusy:false,id: activeWhV131?'nvwh-'+activeWhV131.id:draftV827.source==='commercial' ? draftV827.saleId : uid('sale'), documentNumber: '', client: preClientV827, sale: null, submitting: false, saved: false, stage: 'payment', preferredPaymentMethod: String(draftV827.paymentMethod || '') };
+  const operation = { whId:activeWhV131?.id||null,whRevision:Number(activeWhV131?.revision||0),whBusy:false,id: activeWhV131?'nvwh-'+activeWhV131.id:draftV827.source==='commercial' ? draftV827.saleId : uid('sale'), documentNumber: '', client: carryV11 ? (carryV11.client || null) : preClientV827, sale: null, submitting: false, saved: false, stage: 'payment', preferredPaymentMethod: String(draftV827.paymentMethod || '') };
   const html = `
     <h2>${wholesaleDraftV131?'Pedido mayorista':'Confirmar venta'} <span class="x" id="closeSheet">✕</span></h2>
     ${isWholesalePriceModeV131()?`<div class="nv131WholesaleTone nv131CheckoutTone">${salePriceModeBadgeV131()}</div>`:''}
@@ -1025,6 +1025,7 @@ function openCheckoutSheet() {
     <div class="sectiontitle2"><span>Datos del cliente</span></div>
     <div class="field"><label>Nombre del cliente <small>(opcional si paga todo)</small></label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="ck_clientname" autocomplete="off" placeholder="Ej: Juan Pérez" value="${initialClientV827 ? escapeHtml(initialClientV827.name || initialClientV827.businessName || '') : ''}"><button type="button" class="miniClientPick hidden" id="pickClientV723" aria-controls="ckClientSuggestionsV802" aria-expanded="false" aria-label="Mostrar clientes que coinciden"></button>${wholesaleDraftV131?'<button type="button" class="miniClientPick" id="nvWhClientPin" aria-label="Ubicación del cliente" title="Ubicación del cliente">📍</button>':''}</div><div id="ckClientSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
     <div class="field"><label>Número de teléfono</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="ck_clientphone" autocomplete="off" placeholder="Ej: 71234567" value="${initialClientV827 ? escapeHtml(initialClientV827.phone || initialClientV827.whatsapp || '') : ''}"><button type="button" class="waIconBtnV723" id="ckClientWaV723" aria-label="Abrir WhatsApp" title="Abrir WhatsApp" aria-haspopup="dialog">${whatsappButtonLabelV725()}</button></div></div>
+    <p id="ckClientLinkV131" class="muted" role="status"></p>
     ${(_saleType === 'market') ? `<button type="button" class="btn outline block" id="registerWholesaleV725">Registrar datos de mayorista</button>` : ''}
     <section class="nv771DeliveryToggle ${wholesaleDraftV131?'hidden':''}"><label><input id="ck_requiresDeliveryV771" type="checkbox"><span><strong>Requiere entrega</strong><small>Crear una entrega pendiente para planificarla en una ruta.</small></span></label><div id="ck_deliveryFieldsV771" class="hidden"><div class="field-row"><div class="field"><label>Fecha solicitada</label><input id="ck_deliveryDateV771" type="date" value="${new Date().toISOString().slice(0,10)}"></div><div class="field"><label>Prioridad</label><select id="ck_deliveryPriorityV771"><option value="normal">Normal</option><option value="high">Alta</option><option value="urgent">Urgente</option></select></div></div><div class="field"><label>Dirección de entrega</label><input id="ck_deliveryAddressV771" value="${initialClientV827 ? escapeHtml(initialClientV827.address || initialClientV827.locationLabel || '') : ''}" placeholder="Dirección, zona o referencia"></div><div class="field"><label>Observación de entrega</label><textarea id="ck_deliveryNotesV771" placeholder="Horario, persona de contacto o indicación especial"></textarea></div></div></section>
     <div class="totalbox"><span class="lbl">Total a cobrar</span><span class="val">${fmtMoney(total)}</span></div>
@@ -1036,6 +1037,7 @@ function openCheckoutSheet() {
     const fillClientV723 = (c) => {
       if (!c) return;
       operation.client = c;
+      updateClientLinkV131();
       $('#ck_clientname', overlay).value = c.name || '';
       $('#ck_clientphone', overlay).value = c.phone || '';
       const deliveryAddress = $('#ck_deliveryAddressV771', overlay);
@@ -1073,9 +1075,16 @@ function openCheckoutSheet() {
     };
     const nameInputV131 = $('#ck_clientname', overlay);
     const phoneInputV131 = $('#ck_clientphone', overlay);
+    const updateClientLinkV131=()=>{
+      const status=$('#ckClientLinkV131',overlay);if(!status)return;
+      const c=operation.client, name=String(c?.name||c?.businessName||'').trim();
+      const text=c?.id&&name?'Ficha vinculada: '+name:'Sin ficha vinculada. Las coincidencias no se vinculan solas.';
+      if(status.textContent!==text)status.textContent=text;
+    };
     const clearClientV131 = source => {
       const previous = operation.client;
       operation.client = null;
+      updateClientLinkV131();
       if (!previous) return;
       if (source === 'name' && phoneInputV131.value === (previous.phone || '')) phoneInputV131.value = '';
       const address = $('#ck_deliveryAddressV771', overlay);
@@ -1094,7 +1103,7 @@ function openCheckoutSheet() {
       if(!name){nameInputV131.focus();return showToast('Escribe primero el nombre del cliente.','error');}
       window.openCustomerPinV131?.({client:operation.client,name,phone:phoneInputV131.value.trim(),onSaved:c=>{
         if(!overlay.isConnected)return;
-        operation.client=c;nameInputV131.value=c.name;phoneInputV131.value=c.phone||'';
+        operation.client=c;updateClientLinkV131();nameInputV131.value=c.name;phoneInputV131.value=c.phone||'';
         refreshClientIndicatorV131?.();
       }});
     });
@@ -1159,12 +1168,13 @@ function openCheckoutSheet() {
       const confirmV11 = $('#confirmSale', overlay); if (confirmV11) confirmV11.textContent = 'Guardar cambios';
     }
     if (carryV11) {
-      if (carryV11.client) operation.client = carryV11.client;
+      operation.client = carryV11.client || null;
       if (typeof carryV11.name === 'string') nameInputV131.value = carryV11.name;
       if (typeof carryV11.phone === 'string') phoneInputV131.value = carryV11.phone;
       refreshClientIndicatorV131?.();
       if (carryV11.notice) showToast(carryV11.notice);
     }
+    updateClientLinkV131();
     overlay.querySelectorAll('[data-ck-act]').forEach(btn => btn.addEventListener('click', () => {
       if (operation.submitting || operation.saved) return;
       const pid = btn.dataset.ckPid, act = btn.dataset.ckAct;

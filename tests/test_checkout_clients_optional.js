@@ -37,3 +37,17 @@ const {checkoutClientMatchesV131,findOrCreateClientQuick}=fn(w,{createElement:el
  assert.equal(fresh.id,'new');assert.equal(writes.length,1);assert.equal(data[0].id,'exact');
  console.log('Coincidencias bajo demanda, selección explícita y cliente nuevo sin fusión.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+
+const salesSrc=fs.readFileSync(path.join(__dirname,'..','js','sales.js'),'utf8');
+assert.ok(salesSrc.includes('client: carryV11 ? (carryV11.client || null) : preClientV827'));
+assert.ok(salesSrc.includes('operation.client = carryV11.client || null;'));
+assert.ok(salesSrc.includes('Ficha vinculada: ')&&salesSrc.includes('Sin ficha vinculada.'));
+const cs=src.slice(src.indexOf('function clientSalesV723('),src.indexOf('function commercialStatusV723('));
+const roster=[{id:'a',name:'Juan',phone:'71111111'},{id:'b',name:'Juan Mamani',phone:'71111111'}];
+const history=[{id:'x',clientId:'a',clientName:'Juan',clientPhone:'71111111'},{id:'y',clientId:'b',clientName:'Juan',clientPhone:'71111111'},{id:'orphan',clientId:'missing',clientName:'Juan',clientPhone:'71111111'},{id:'legacy',clientName:'Juan',clientPhone:'71111111'}];
+const getSales=new Function('AppState','normalizeSearch','normalizePhoneV723',cs+';return clientSalesV723;')({clients:roster,sales:history},normalize,x=>String(x||'').replace(/[^0-9]/g,''));
+assert.deepEqual(getSales('a').map(s=>s.id),['x','legacy']);
+assert.deepEqual(getSales('b').map(s=>s.id),['y']);
+roster.push({id:'c',name:'Juan',phone:'71111111'});
+assert.deepEqual(getSales('a').map(s=>s.id),['x']);assert.deepEqual(getSales('c'),[]);
+console.log('Selección vacía no se reemplaza; un ID explícito nunca se expande por teléfono.');
