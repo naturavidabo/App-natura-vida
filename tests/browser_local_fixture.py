@@ -112,6 +112,22 @@ with sync_playwright() as p:
     print('Modo de venta: Mayorista se distingue en cabecera, carrito y confirmación; Unitaria vuelve al estilo habitual.')
     page.add_script_tag(content=(root/'js/orders.js').read_text())
     page.evaluate('''() => {
+        window.savedDraftSb=getSupabaseClient;
+        window.activeRepresentativesV7=async()=>[{id:'r1',full_name:'Ana Prueba',city:'La Paz',commercial_role:'commercial_representative'},{id:'admin2',full_name:'No elegible',city:'La Paz',commercial_role:'support'}];
+        window.getSupabaseClient=()=>({rpc:async(name)=>({data:name==='nv131_inventory_balance'?{oil:7}:null})});
+        window.adminCreateDirectOrderV7=()=>{throw Error('El borrador no debe registrar ventas');};
+    }''')
+    page.evaluate("void openRepresentativeDraftV131('Prepara un pedido para representante de La Paz con dos frascos de aceite de 100 ml')")
+    page.get_by_role('heading',name='Borrador para representante').wait_for()
+    assert page.locator('#v7DirectRep').input_value()=='r1'
+    assert page.locator('[data-direct=oil]').input_value()=='2'
+    assert '7 disponibles' in page.locator('[data-direct-price=oil]').inner_text()
+    assert not page.locator('#v7CreateDirectSale').count()
+    page.get_by_role('button',name='Cerrar borrador').click()
+    page.evaluate("window.getSupabaseClient=savedDraftSb")
+    print('Borrador de representante: destinatario, cantidad y stock; no registra nada.')
+
+    page.evaluate('''() => {
       window.originalGetSbForOrders=getSupabaseClient;
       window.originalDbGetAllForOrders=DB.getAll;
       window.refreshOrdersV7=async()=>{};

@@ -210,7 +210,7 @@
       <div class="nv131RepOrdersHeading"><h2>Compras de representantes</h2><button class="btn" id="v7DirectSaleBtn">+ Venta a representante</button></div>
       <section class="v7MetricGrid compact"><article class="v7MetricCard"><span>Nuevos</span><strong>${orders.filter(o=>['submitted','modified'].includes(o.status)).length}</strong></article><article class="v7MetricCard"><span>Pendientes de pago</span><strong>${orders.filter(o=>o.status==='approved_pending_payment').length}</strong></article><article class="v7MetricCard primary"><span>Pagados</span><strong>${orders.filter(o=>o.status==='paid').length}</strong></article></section>
       <section class="v7AdminOrderList">${orders.map(order => { const [label,tone]=statusMeta(order.status); return `<article class="v7AdminOrderCard ${tone}"><div class="v7OrderTop"><div><span class="v7DocNumber">${escapeHtml(order.orderNumber || 'Pedido')}</span><strong>${escapeHtml(order.representativeName || 'Representante')}</strong><small>${fmtDateTime(order.createdAt)} · ${order.source === 'admin_direct' ? 'Venta directa' : 'Pedido online'}</small></div><span class="v7Status ${tone}">${escapeHtml(label)}</span></div><div class="v7OrderItems">${(order.items||[]).map(i=>`<span>${escapeHtml(i.productName)} <b>× ${i.qty}</b> · ${fmtMoney(i.subtotal)}</span>`).join('')}</div>${order.note?`<div class="v7OrderNote">${escapeHtml(order.note)}</div>`:''}<div class="v7OrderFoot"><span>${order.receiptNumber ? escapeHtml(order.receiptNumber) : 'Pago al contado'}</span><strong>${fmtMoney(order.total)}</strong></div><div class="v7OrderActions">${adminOrderActions(order)}</div></article>`; }).join('') || '<div class="v7Empty"><span>📦</span><h3>Sin pedidos</h3><p>Las solicitudes aparecerán automáticamente.</p></div>'}</section>`;
-    $('#v7DirectSaleBtn').addEventListener('click', openDirectRepresentativeSale);
+    $('#v7DirectSaleBtn').addEventListener('click', () => openDirectRepresentativeSale());
     $all('.v7AdminEditOrder').forEach(b => b.addEventListener('click', () => openAdminOrderEditor(b.dataset.id, orders)));
     $all('.v7ApproveOrder').forEach(b => b.addEventListener('click', () => approveAdminOrder(b.dataset.id)));
     $all('.v7PaymentAdminOrder').forEach(b => b.addEventListener('click', () => { const o=orders.find(x=>x.id===b.dataset.id); if(o) openOrderReceiptV9(o,'order'); }));
@@ -262,12 +262,56 @@
   }
   async function rejectAdminOrder(id, orders) { if(!confirmDialog('¿Rechazar este pedido?'))return; const order=orders.find(o=>o.id===id);const res=await adminUpdateOrderV7(id,Object.assign({},order,{status:'rejected',updatedAt:Date.now()}));showToast(res.ok?'Pedido rechazado.':res.message,res.ok?undefined:'error');if(res.ok)renderAdminOrdersInboxV7('representatives'); }
 
-  async function openDirectRepresentativeSale() {
-    const reps = await activeRepresentativesV7();
-    if (!reps.length) return showToast('No hay representantes activos.', 'error');
-
-    let selectedRep = reps[0].id;
+  const repDraftTextV131=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9 -]/g,' ').replace(/(\d)(ml|kg|g|l)\b/g,'$1 $2').replace(/\bmililitros?\b/g,'ml').replace(/\s+/g,' ').trim();
+  function parseRepresentativeDraftV131(question){
+    const text=repDraftTextV131(question);
+    const row=text.match(/\bcon (\d{1,5}|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)(?: (?:unidades|frascos|cajas) de| de)? (.+)$/);
+    const target=(row?text.slice(0,row.index).trim():text).match(/\brepresentante(?: de| en| llamado)? (.+)$/)?.[1]||'';
+    const words={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10};
+    return {target,quantity:row?(words[row[1]]||Number(row[1])):null,product:row?.[2]||''};
+  }
+  async function openDirectRepresentativeSale(draft=null) {
+    const initialActor=AppState.session?.onlineUserId;
+    const readOnly=!!draft;
+    if(!isAdmin()||(readOnly&&(!initialActor||AppState.session?.sessionDegraded||window.NATURA_ONLINE_CONFIG?.assistantReadOnly===true)))return;
+    let reps=await activeRepresentativesV7();
+    if(!isAdmin()||initialActor!==AppState.session?.onlineUserId)return;
+    let demo=false,hints=[];
+    if(readOnly){
+      const canBuy=new Set(['regional_admin','regional_advanced','commercial_representative']);
+      reps=reps.filter(r=>canBuy.has(r.commercial_role));
+      if(!reps.length&&location.origin==='https://natura-vida-prueba-131.mcer2102.chatgpt.site'&&window.NATURA_ONLINE_CONFIG?.supabaseUrl==='https://krqttbvimvbviftxbbch.supabase.co'){
+        reps=[{id:'demo-rep',full_name:'Representante de prueba',city:'La Paz'}];demo=true;
+      }
+    }
+    if(!reps.length)return showToast('No hay representantes activos para ese borrador.', 'error');
+    let verifiedBalance=null;
+    if(readOnly){
+      let timer;
+      try{
+        const sb=window.getSupabaseClient?.();
+        if(sb?.rpc){
+          const result=await Promise.race([sb.rpc('nv131_inventory_balance'),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Tiempo agotado')),6500);})]);
+          if(!result?.error&&result?.data&&typeof result.data==='object'&&!Array.isArray(result.data))verifiedBalance=result.data;
+        }
+      }catch(_){}finally{clearTimeout(timer);}
+      if(!isAdmin()||initialActor!==AppState.session?.onlineUserId||window.NATURA_ONLINE_CONFIG?.assistantReadOnly===true)return;
+      if(!verifiedBalance)hints.push('No pude verificar el stock. El borrador no registra nada.');
+    }
+    const available=p=>readOnly?(verifiedBalance&&typeof verifiedBalance[p.id]==='number'?Math.max(0,verifiedBalance[p.id]):null):centralStock(p);
+    const stockText=p=>available(p)===null?'stock sin verificar':available(p)+' disponibles';
+    const requested=readOnly?parseRepresentativeDraftV131(draft.question):null;
+    const exactRep=requested?.target?reps.filter(r=>[r.full_name,r.city,r.region_name].some(v=>repDraftTextV131(v)===requested.target)):[];
+    let selectedRep=readOnly?(exactRep.length===1?exactRep[0].id:''):reps[0].id;
+    if(readOnly&&!selectedRep)hints.push(exactRep.length>1?'Hay varios representantes con esa referencia. Elige el destinatario.':'Elige el representante.');
     const cart = {};
+    if(requested?.product){
+      const tokens=requested.product.split(' ').filter(x=>!['de','del','la','el'].includes(x));
+      const choices=AppState.products.filter(p=>p.status!=='archived'&&tokens.length&&tokens.every(t=>repDraftTextV131(p.name+' '+(p.sku||'')).split(' ').includes(t)));
+      if(choices.length!==1)hints.push('No pude identificar un solo producto. Elígelo en el catálogo.');
+      else if(!Number.isSafeInteger(requested.quantity)||requested.quantity<1||available(choices[0])===null||requested.quantity>available(choices[0]))hints.push('No se cargó la cantidad pedida: no coincide con el stock disponible para revisar.');
+      else cart[choices[0].id]=requested.quantity;
+    }else if(readOnly)hints.push('Elige productos y cantidades para preparar el pedido.');
     const priceForRepresentative = (product) => {
       const rep = reps.find(r => r.id === selectedRep) || {};
       const discount = Math.min(100, Math.max(0, Number(rep.representative_discount_percent || 0)));
@@ -275,36 +319,40 @@
     };
 
     openSheet(`
-      <h2>Venta directa a representante <span class="x" id="closeSheet">✕</span></h2>
+      <h2>${readOnly?'Borrador para representante':'Venta directa a representante'} <span class="x" id="closeSheet">✕</span></h2>
       <div class="field">
         <label>Representante activo</label>
         <select id="v7DirectRep">
-          ${reps.map(r => `<option value="${r.id}">${escapeHtml(r.full_name || r.email)} · ${escapeHtml(r.city || '')}${Number(r.representative_discount_percent || 0) > 0 ? ` · descuento ${Number(r.representative_discount_percent)}%` : ''}</option>`).join('')}
+          ${readOnly?'<option value="">Elige el representante</option>':''}
+          ${reps.map(r => `<option value="${escapeHtml(r.id)}" ${r.id===selectedRep?'selected':''}>${escapeHtml(r.full_name || r.email)} · ${escapeHtml(r.city || '')}${Number(r.representative_discount_percent || 0) > 0 ? ` · descuento ${Number(r.representative_discount_percent)}%` : ''}</option>`).join('')}
         </select>
       </div>
-      <div class="v7CashNotice">Se generará una operación pendiente de pago. El stock se transferirá al confirmar el pago.</div>
+      <div class="v7CashNotice">${readOnly?(demo?'Simulación con un representante de prueba. ':'Borrador sin registrar. ')+'No cobra, no mueve stock y no genera envíos.':'Se generará una operación pendiente de pago. El stock se transferirá al confirmar el pago.'}</div>
+      ${hints.length?`<p role="status" class="muted">${escapeHtml(hints.join(' '))}</p>`:''}
       <div class="v7DirectProducts">
         ${AppState.products.filter(p => p.status !== 'archived').map(p => `
           <div>
             <span>
               <strong>${escapeHtml(p.name)}</strong>
-              <small data-direct-price="${p.id}">${fmtMoney(priceForRepresentative(p))} · ${centralStock(p)} disponibles</small>
+              <small data-direct-price="${p.id}">${fmtMoney(priceForRepresentative(p))} · ${stockText(p)}</small>
             </span>
-            <input type="number" min="0" max="${centralStock(p)}" value="0" data-direct="${p.id}" ${centralStock(p) === 0 ? 'disabled' : ''}>
+            <input type="number" min="0" step="1" max="${available(p)??0}" value="${cart[p.id]||0}" data-direct="${p.id}" ${!available(p) ? 'disabled' : ''}>
           </div>
         `).join('')}
       </div>
       <div class="field"><label>Nota</label><textarea id="v7DirectNote" placeholder="Detalle de entrega o acuerdo"></textarea></div>
       <div class="v7TotalLine"><span>Total</span><strong id="v7DirectTotal">Bs 0</strong></div>
-      <button class="btn block" id="v7CreateDirectSale">Crear venta pendiente de pago</button>
+      ${readOnly?'<button type="button" class="btn block" id="v7CloseDraftV131">Cerrar borrador</button>':'<button class="btn block" id="v7CreateDirectSale">Crear venta pendiente de pago</button>'}
     `, (overlay, close) => {
       const refreshVisiblePrices = () => {
         AppState.products.forEach(product => {
           const el = $(`[data-direct-price="${product.id}"]`, overlay);
-          if (el) el.textContent = `${fmtMoney(priceForRepresentative(product))} · ${centralStock(product)} disponibles`;
+          if (el) el.textContent = `${fmtMoney(priceForRepresentative(product))} · ${stockText(product)}`;
         });
       };
       const recalc = () => {
+        const invalid=readOnly&&$all('[data-direct]',overlay).some(el=>!el.checkValidity());
+        if(invalid){$('#v7DirectTotal',overlay).textContent='Revisa las cantidades';return;}
         $all('[data-direct]', overlay).forEach(el => {
           cart[el.dataset.direct] = Math.max(0, Number(el.value || 0));
         });
@@ -323,6 +371,8 @@
       });
       $all('[data-direct]', overlay).forEach(el => el.addEventListener('input', recalc));
 
+      recalc();
+      if(readOnly){$('#v7CloseDraftV131',overlay).onclick=close;return;}
       $('#v7CreateDirectSale', overlay).addEventListener('click', async () => {
         recalc();
         const rep = reps.find(r => r.id === selectedRep);
@@ -374,6 +424,8 @@
     });
   }
 
+  window.openRepresentativeDraftV131=question=>openDirectRepresentativeSale({question});
+  window.parseRepresentativeDraftV131=parseRepresentativeDraftV131;
   Object.assign(window, {
     renderOrderRequest: renderOrderRequestV7,
     renderAdminOrdersInbox: renderAdminOrdersInboxV7,
