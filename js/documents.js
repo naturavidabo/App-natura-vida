@@ -259,40 +259,47 @@
     return canvas;
   }
 
-  function downloadCanvasV7(canvas, fileName, type = 'pdf') {
-    if (type === 'pdf' && window.jspdf) {
-      const { jsPDF } = window.jspdf;
-      const img = canvas.toDataURL('image/jpeg', 0.94);
-      const pdf = new jsPDF({ unit: 'pt', format: [canvas.width, canvas.height] });
-      pdf.addImage(img, 'JPEG', 0, 0, canvas.width, canvas.height);
-      pdf.save(`${fileName}.pdf`);
-      showToast('PDF descargado.');
-      return;
-    }
-    canvas.toBlob(blob => {
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${fileName}.jpg`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-      showToast('Imagen descargada.');
-    }, 'image/jpeg', 0.94);
+  function receiptPdfV131(canvas) {
+    const {jsPDF}=window.jspdf;
+    const pdf=new jsPDF({unit:'pt',format:[canvas.width,canvas.height]});
+    pdf.addImage(canvas.toDataURL('image/jpeg',0.94),'JPEG',0,0,canvas.width,canvas.height);
+    return pdf;
   }
 
-  async function shareCanvasV7(canvas, fileName, title, text) {
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.94));
-    const file = new File([blob], `${fileName}.jpg`, { type: 'image/jpeg' });
-    if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-      try { await navigator.share({ files: [file], title, text }); }
-      catch (_) {}
+  async function downloadCanvasV7(canvas,fileName,type='pdf') {
+    if(type==='pdf'){
+      try{
+        if(!window.jspdf?.jsPDF)await window.ensureJsPdfV9?.();
+        receiptPdfV131(canvas).save(`${fileName}.pdf`);
+        showToast('PDF descargado.');
+      }catch{showToast('No se pudo cargar el generador de PDF. Reintenta con conexión.','error');}
       return;
     }
-    downloadCanvasV7(canvas, fileName, 'jpg');
-    showToast('Tu navegador no abrió el menú de compartir; se descargó la imagen.');
+    canvas.toBlob(blob=>{
+      if(!blob)return;
+      const url=URL.createObjectURL(blob),link=document.createElement('a');
+      link.href=url;link.download=`${fileName}.jpg`;link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+    },'image/jpeg',0.94);
+  }
+
+  async function shareCanvasV7(canvas,fileName,title,text) {
+    // La precarga empieza al abrir el recibo; así el gesto de compartir
+    // llega al sistema sin esperar un paso de red.
+    if(!window.jspdf?.jsPDF)return downloadCanvasV7(canvas,fileName,'pdf');
+    try{
+      const file=new File([receiptPdfV131(canvas).output('blob')],`${fileName}.pdf`,{type:'application/pdf'});
+      const data={files:[file],title,text};
+      if(navigator.share&&(!navigator.canShare||navigator.canShare(data))){
+        try{await navigator.share(data);return;}
+        catch(error){if(error?.name==='AbortError')return;}
+      }
+      await downloadCanvasV7(canvas,fileName,'pdf');
+    }catch{showToast('No se pudo compartir el PDF. Prueba Descargar PDF.','error');}
   }
 
   async function openV7ReceiptPreview(data, kind = 'sale') {
+    if(!window.jspdf?.jsPDF&&window.ensureJsPdfV9)void window.ensureJsPdfV9().catch(()=>{});
     const canvas = await buildV7ReceiptCanvas(data, kind);
     const isSaleNote = kind === 'sale-note';
     const pending = kind === 'order' && data.paymentStatus !== 'paid' && data.status !== 'paid';
@@ -305,7 +312,7 @@
       <div class="v7ReceiptPreview"><img id="v7ReceiptImage" alt="${title}"></div>
       <div class="v7DocActions">
         <button class="btn outline block" id="v7DownloadReceipt">Descargar PDF</button>
-        <button class="btn block" id="v7ShareReceipt">Compartir</button>
+        <button class="btn block" id="v7ShareReceipt">Compartir PDF</button>
       </div>
       ${alternate ? `<button class="btn outline block" id="v7SwitchDocument">${isSaleNote ? 'Ver recibo' : 'Ver nota de venta'}</button>` : ''}
     `, (overlay, close) => {

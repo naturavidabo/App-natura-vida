@@ -476,7 +476,7 @@ async function nvWhOrdersV131() {
   const sb=window.getSupabaseClient?.();
   if(!sb)return showToast('Conéctate para revisar los pedidos.','error');
   try{
-    const {data,error}=await sb.from('nvwh_orders').select('id,name,phone,lines,status,revision,sale_id,updated_at').order('updated_at',{ascending:false}).limit(70);
+    const {data,error}=await sb.from('nvwh_orders').select('id,name,phone,lines,status,revision,sale_id,client_id,updated_at').order('updated_at',{ascending:false}).limit(70);
     if(error)throw error;
     const orders=(data||[]).filter(x=>x.status==='pending'), closed=(data||[]).filter(x=>x.status!=='pending');
     openSheet(`<h2>Pedidos mayoristas <button type="button" class="x" id="closeSheet" aria-label="Cerrar">×</button></h2>
@@ -484,12 +484,14 @@ async function nvWhOrdersV131() {
       ${closed.length?`<details><summary>Pedidos cerrados</summary>${closed.map(o=>`<div class="histitem"><div class="l"><strong>${escapeHtml(o.name)}</strong><small> · ${o.status==='delivered'?'Entregado y pagado':'Cancelado'}</small></div></div>`).join('')}</details>`:''}
     `,(root,close)=>{
       root.querySelector('#closeSheet').onclick=close;
-      root.querySelectorAll('[data-wh-share]').forEach(btn=>btn.onclick=()=>{const o=orders[Number(btn.dataset.whShare)];if(o)void nvWhShareV131(o.name,o.lines,nvWhOrdersV131);});
+      root.querySelectorAll('[data-wh-share]').forEach(btn=>btn.onclick=()=>{const o=orders[Number(btn.dataset.whShare)];if(o)void nvWhShareV131(o.name,o.lines);});
       root.querySelectorAll('[data-wh-open]').forEach(btn=>btn.onclick=()=>{
         const o=orders[Number(btn.dataset.whOpen)];if(!o||!Array.isArray(o.lines)||!o.lines.length)return;
         const found=o.lines.every(i=>AppState.products.some(p=>p.id===i.id&&p.status!=='archived'));
         if(!found)return showToast('Un producto ya no está disponible. No reemplacé el carrito.','error');
         if(Object.keys(_cart).length&&_nvWhOpen?.id!==o.id&&!window.confirm('¿Abrir este pedido en vez del carrito actual?'))return;
+        const client=o.client_id ? AppState.clients.find(c=>String(c.id)===String(o.client_id)) : null;
+        if(o.client_id&&!client){showToast('La ficha vinculada aún no está disponible. Actualiza Clientes antes de continuar.','error');return;}
         const group=null;_saleType='market';_saleSelectedGroup=group;
         _cart=Object.fromEntries(o.lines.map(i=>[i.id,Number(i.qty)]));
         _cartPrices={};
@@ -499,7 +501,7 @@ async function nvWhOrdersV131() {
             _cartPrices[i.id]={manualPrice:Number(i.price),mode:'final',value:Number(i.price),reason:'Precio acordado en el pedido'};
         });
         _saleDraftV827=null;_nvWhOpen=o;window._editSaleV11=null;
-        window._ckCarryV11={name:o.name,phone:o.phone,client:null};
+        window._ckCarryV11={name:o.name,phone:o.phone,client:client||null};
         close();renderVender();setTimeout(openCheckoutSheet,80);
       });
       root.querySelectorAll('[data-wh-drop]').forEach(btn=>btn.onclick=async()=>{
@@ -520,8 +522,8 @@ async function nvWhSaveV131(operation,name,phone,rows) {
   if(!sb||!window.isAdmin?.())throw Error('No hay una sesión autorizada para guardar pedidos.');
   if(!name.trim())throw Error('Escribe el nombre del cliente.');
   if(!operation.whId)operation.whId=crypto.randomUUID();
-  const {data,error}=await sb.rpc('nvwh_prepare_order',{
-    p_id:operation.whId,p_revision:operation.whRevision||0,p_name:name,p_phone:phone,
+  const {data,error}=await sb.rpc('nvwh_prepare_order_linked',{
+    p_id:operation.whId,p_revision:operation.whRevision||0,p_name:name,p_phone:window.normalizePhoneV723?normalizePhoneV723(phone):phone,p_client_id:operation.client?.id||null,
     p_lines:rows.map(x=>({id:x.productId,qty:Number(x.qty),price:roundBs(Number(x.unitPrice))})).sort((a,b)=>a.id.localeCompare(b.id))
   });
   if(error||!data?.id)throw error||Error('No se confirmó el pedido.');
@@ -643,14 +645,15 @@ function openRecentSalesSheetV11(range = 'today') {
 }
 
 function openSaleActionsSheetV11(sale) {
+  const closedWholesale=String(sale.id||'').startsWith('nvwh-');
   const pending = Number(sale.pendingBalance || 0);
   openSheet(`<h2>Venta ${escapeHtml(sale.documentNumber || '')} <span class="x" id="closeSheet">✕</span></h2>
     <div class="histitem nv11SaleHead"><div class="l"><div class="pname">${escapeHtml(sale.clientName || 'Cliente')}</div><div class="meta">${(sale.items || []).map(i => `${i.qty} × ${escapeHtml(i.productName)}`).join(' · ')}</div></div><div class="r"><div>${fmtMoney(sale.total)}</div>${pending > 0.009 ? `<div class="nv11Debt">Debe ${fmtMoney(pending)}</div>` : ''}</div></div>
     <div class="nv11Actions">
       <button type="button" class="btn block" id="saleActReceiptV11">🧾 Ver recibo</button>
-      <button type="button" class="btn outline block" id="saleActPayV11">💰 Cambiar lo cobrado (dejar saldo)</button>
+      ${closedWholesale?'<p class="muted">Pedido entregado y pagado. El recibo no se puede modificar. Para unidades adicionales, registra una nueva venta.</p>':`<button type="button" class="btn outline block" id="saleActPayV11">💰 Cambiar lo cobrado (dejar saldo)</button>
       <button type="button" class="btn outline block" id="saleActFixV11">✏️ Editar venta: productos y cantidades</button>
-      <button type="button" class="btn outline block nv11DangerBtn" id="saleActVoidV11">🗑️ Anular venta</button>
+      <button type="button" class="btn outline block nv11DangerBtn" id="saleActVoidV11">🗑️ Anular venta</button>`}
     </div>`, (overlay, close) => {
     $('#closeSheet', overlay).addEventListener('click', close);
     $('#saleActReceiptV11', overlay).addEventListener('click', async () => {
@@ -658,9 +661,9 @@ function openSaleActionsSheetV11(sale) {
       const result = await openSaleReceiptSafeV829(sale);
       if (!result?.ok) showToast(result?.message || 'No se pudo abrir el recibo.', 'error');
     });
-    $('#saleActPayV11', overlay).addEventListener('click', () => { close(); openAdjustPaymentSheetV11(sale); });
-    $('#saleActFixV11', overlay).addEventListener('click', () => { close(); loadSaleIntoCartV11(sale, true); });
-    $('#saleActVoidV11', overlay).addEventListener('click', () => { close(); openVoidSaleSheetV11(sale, false); });
+    $('#saleActPayV11', overlay)?.addEventListener('click', () => { close(); openAdjustPaymentSheetV11(sale); });
+    $('#saleActFixV11', overlay)?.addEventListener('click', () => { close(); loadSaleIntoCartV11(sale, true); });
+    $('#saleActVoidV11', overlay)?.addEventListener('click', () => { close(); openVoidSaleSheetV11(sale, false); });
   });
 }
 

@@ -12,3 +12,10 @@ assert.equal((await call('./js/ai-assistant.js?v='+ver)).status,200);
 assert.equal((await call('./js/ai-assistant.js?v=11.0.4')).status,409);
 assert.equal((await call('./js/not-present.js?v='+ver)).status,503);
 assert.equal((await call('./','navigate')).status,200);assert.equal(fetched,0);console.log('Aislamiento de release y módulos opcionales OK');})().catch(e=>{console.error(e);process.exitCode=1});
+
+// La URL de los scripts de la portada debe pasar el control de versión del SW.
+const htmlRelease=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+const metaRelease=JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'..','app-version.json'),'utf8'));
+for (const path of htmlRelease.matchAll(/src="js\/[^"?]+\.js\?v=([^"]+)"/g)){
+  require('node:assert/strict').equal(path[1],metaRelease.version);
+}

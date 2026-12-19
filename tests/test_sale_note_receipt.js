@@ -11,11 +11,12 @@ const dom={createElement:tag=>{
   captures.push(canvas);return canvas;
 }};
 class Image { set src(value){this.onload?.();} }
-const buttons=new Map(),downloads=[],sheets=[];
+const buttons=new Map(),downloads=[],sheets=[],shares=[];
 const env={document:dom,Image,window:{jspdf:{jsPDF:class{
   addImage(rendered){this.rendered=JSON.parse(rendered);}
   save(file){downloads.push({file,drawn:this.rendered});}
-}}},AppState:{settings:{logo:'data:image/jpeg,test'},session:{}},fmtMoney:value=>'Bs '+value,showToast:noop,$:selector=>{if(!buttons.has(selector)) buttons.set(selector,{addEventListener:(type,fn)=>buttons.get(selector)[type]=fn});return buttons.get(selector);},openSheet:(html,ready)=>{sheets.push(html);ready({},noop);}};
+  output(type){assert.equal(type,'blob');return new Blob([this.rendered.join(' ')],{type:'application/pdf'});}
+}}},File:class{constructor(parts,name,opts){this.parts=parts;this.name=name;this.type=opts.type;}},navigator:{canShare:()=>true,share:async data=>shares.push(data)},AppState:{settings:{logo:'data:image/jpeg,test'},session:{}},fmtMoney:value=>'Bs '+value,showToast:noop,$:selector=>{if(!buttons.has(selector)) buttons.set(selector,{addEventListener:(type,fn)=>buttons.get(selector)[type]=fn});return buttons.get(selector);},openSheet:(html,ready)=>{sheets.push(html);ready({},noop);}};
 vm.runInNewContext(fs.readFileSync(require.resolve('../js/documents.js'),'utf8'),env);
 const sale={receiptNumber:'NV-VTA-99',total:510,items:[{productId:'a',productName:'Aceite 100 ml',qty:6,subtotal:210},{productId:'b',productName:'Aceite 200 ml',qty:5,subtotal:300}],backorders:{a:2,b:4}};
 (async()=>{
@@ -34,5 +35,9 @@ const sale={receiptNumber:'NV-VTA-99',total:510,items:[{productId:'a',productNam
  buttons.get('#v7DownloadReceipt').click();
  assert.equal(downloads.at(-1).file,'Nota-de-venta-NV-VTA-99.pdf');
  assert.ok(downloads.at(-1).drawn.includes('4 × Aceite 200 ml'));
- console.log('Recibo y nota se separan en la vista y en el PDF.');
+ await env.window.openV7ReceiptPreview(sale);
+ await buttons.get('#v7ShareReceipt').click();
+ assert.equal(shares.at(-1).files[0].type,'application/pdf');
+ assert.equal(shares.at(-1).files[0].name,'NV-VTA-99.pdf');
+  console.log('Recibo y nota se separan en la vista y en el PDF.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
