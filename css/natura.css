@@ -3411,6 +3411,10 @@ dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-
 /* Chat first: the reports and modes are available only in the Tools dialog. */
 .nvAiPageV825.nvAiChatFirstV131{height:var(--nv131-chat-height,calc(100dvh - 164px));display:flex;flex-direction:column;min-height:0;box-sizing:border-box;padding:0!important;overflow:hidden}
 #mainArea:has(>.nvAiChatFirstV131){padding-bottom:0}
+/* Keep the chat header and composer anchored; only the feed scrolls. */
+html:has(#mainArea>.nvAiChatFirstV131),body:has(#mainArea>.nvAiChatFirstV131){overflow-y:hidden;overscroll-behavior-y:none}
+#mainArea:has(>.nvAiChatFirstV131){min-height:0;overflow:hidden}
+.nvAiChatFirstV131 .nvAiFeed{touch-action:pan-y}
 .nvAiChatFirstV131 .nvAiChatHeadV131{display:grid;grid-template-columns:36px minmax(0,1fr) 49px 36px 36px;align-items:center;gap:5px;padding:3px 0 8px;flex:0 0 auto}
 .nvAiChatFirstV131 .nvAiChatHeadV131 button{width:100%;min-height:42px;padding:0;border:1px solid #deebe1;border-radius:12px;background:#f4faf5;color:#175238;font-size:1.15rem}
 .nvAiChatFirstV131 .nvAiChatHeadV131 #nvAiChatsTopV131{font-size:.76rem;font-weight:800}
