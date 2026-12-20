@@ -1790,11 +1790,12 @@
     let fitFrame=0;
     const fitChat=()=>{
       if(!chatPage?.isConnected)return;
-      const top=chatPage.getBoundingClientRect().top;
       const viewHeight=viewport?.height||innerHeight;
       const visibleBottom=(viewport?.offsetTop||0)+viewHeight;
       const focused=document.activeElement===aiInput;
       const hasKeyboard=focused&&innerHeight-viewHeight>110;
+      if(!hasKeyboard&&Math.abs(window.scrollY)>1)window.scrollTo({top:0,behavior:'instant'});
+      const top=chatPage.getBoundingClientRect().top;
       const navTop=nav?.getBoundingClientRect().top;
       const bottom=!hasKeyboard&&navTop>0?Math.min(visibleBottom,navTop):visibleBottom;
       chatPage.classList.toggle('has-keyboard',hasKeyboard);
@@ -1805,6 +1806,7 @@
       fitFrame=requestAnimationFrame(()=>{fitFrame=0;fitChat();});
     };
     fitChat();
+    scheduleFit();
     const geometryEvents=[[window,'resize'],[window,'scroll'],[viewport,'resize'],[viewport,'scroll'],[aiInput,'focus'],[aiInput,'blur']];
     for(const [target,event] of geometryEvents)target?.addEventListener(event,scheduleFit,{passive:true});
     const navResize=nav&&typeof ResizeObserver==='function'?new ResizeObserver(scheduleFit):null;
