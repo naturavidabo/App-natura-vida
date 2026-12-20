@@ -1591,7 +1591,7 @@
       if(opened){addEntry({role:'user',text:q,requestId:id,at:now});renderConversation(false);renderThreadPanelV825();}
       return;
     }
-    if(pendingQuestion){window.showToast?.('La consulta anterior sigue procesándose. Espera unos segundos o usa Recuperar asistente.','error');return;}
+    if(pendingQuestion){window.showToast?.('La consulta anterior sigue procesándose. Esperá unos segundos.','error');return;}
     const last=readConversation().slice(-1)[0];
     if(last?.role==='user'&&normalizedName(last.text)===normalizedName(q)&&now-last.at<1800) return;
     if(now-lastQuestionAt<300) return;
@@ -1715,15 +1715,13 @@
     const {st,cs,ss}=statsSnapshot();
     const main=document.getElementById('mainArea');
     main.innerHTML=`<section class="nvAiPage nvAiPageV825 nvAiChatFirstV131">
-      <header class="nvAiHead nvAiChatHeadV131"><button id="nvAiBack" type="button" aria-label="Volver">‹</button><div class="nvAiChatTitleV131"><h1>Asistente Natura</h1><small id="nvAiChatEngineV131">${esc(engineLabel())}</small></div><button id="nvAiChatsTopV131" type="button" aria-label="Chats" title="Chats">Chats</button><button id="nvAiNewV824" type="button" aria-label="Nuevo chat" title="Nuevo chat">＋</button><button id="nvAiToolsV131" type="button" aria-label="Herramientas del asistente" title="Herramientas" aria-haspopup="dialog">⋯</button></header>
+      <header class="nvAiHead nvAiChatHeadV131"><button id="nvAiBack" type="button" aria-label="Volver">‹</button><div class="nvAiChatTitleV131"><h1>Asistente Natura</h1><small id="nvAiChatEngineV131">${esc(engineLabel())}</small></div><button id="nvAiChatsTopV131" type="button" aria-label="Chats" title="Chats">Chats</button><button id="nvAiNewV824" type="button" aria-label="Nuevo chat" title="Nuevo chat">＋</button><button id="nvAiToolsV131" type="button" aria-label="Panel gerencial" title="Panel gerencial" aria-haspopup="dialog">⋯</button></header>
       <div class="nvAiWorkspaceV825">
         <aside class="nvAiThreadPanelV825" id="nvAiThreadPanelV825" aria-label="Conversaciones del asistente"></aside>
         <div class="nvAiChatColumnV825" aria-label="Chat con el asistente">
           <dialog class="nvAiToolsDialogV131" id="nvAiToolsDialogV131" aria-labelledby="nvAiToolsTitleV131">
-            <div class="nvAiToolsHeadV131"><h2 id="nvAiToolsTitleV131">Herramientas del asistente</h2><button type="button" id="nvAiCloseToolsV131" aria-label="Cerrar herramientas">✕</button></div>
+            <div class="nvAiToolsHeadV131"><h2 id="nvAiToolsTitleV131">Panel del asistente</h2><button type="button" id="nvAiCloseToolsV131" aria-label="Cerrar herramientas">✕</button></div>
             
-          <details><summary>Opciones avanzadas</summary><div class="nvAiDirectorModesV830"><span>Modo</span><button type="button" data-ai-mode-v830="auto">Automático</button><button type="button" data-ai-mode-v830="operate">Preparar operación</button><button type="button" data-ai-mode-v830="analyze">Analizar</button><small id="nvAiModeLabelV830">Automático</small></div><div class="nvAiEngineBar"><button type="button" id="nvAiEngineBadge" class="nvAiEngineBadge ${engineClass()}"><i></i><span>${esc(engineLabel())}</span></button><small id="nvAiUsage">${engineState.usage?`${engineState.usage.used}/${engineState.usage.limit} consultas hoy`:'Modo local seguro'}</small><button type="button" id="nvAiAdminCenterV840" class="nvAiAdminCenterButtonV840">Centro <b id="nvAiAdminCenterCountV840">${readActionHistory().filter(x=>x.status==='pending').length+controlAlertsV832().length+readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></button><button type="button" id="nvAiOpenActions">Borradores <b id="nvAiActionCount">${readActionHistory().filter(x=>x.status==='pending').length}</b></button><button type="button" id="nvAiControlV832">Alertas y tareas <b id="nvAiControlCountV832">${controlAlertsV832().length+readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></button><button type="button" id="nvAiCheckEngine">Comprobar</button><button type="button" id="nvAiRecoverV831">Recuperar asistente</button></div></details>
-          <div class="nvAiExecutiveStripV834"><span>Centro administrativo</span><strong>${esc(executiveOverviewV834().title)}</strong><button type="button" id="nvAiExecutiveOpenV834">Ver prioridades</button></div><div class="nvAiContext"><span>Analizando</span><strong id="nvAiContextLabel">${esc(assistantContext.label)}</strong><small>Datos empresariales autorizados · ninguna operación se ejecuta sin revisión</small></div>
           <section class="nvAiDashboardV824 ${dashboardCollapsedV824()?'collapsed':''}" id="nvAiDashboardV824"><button type="button" class="nvAiDashboardToggleV824" id="nvAiDashboardToggleV824"><span>Panel gerencial <small id="nvAiDashboardStateV824">${dashboardCollapsedV824()?'Mostrar':'Ocultar'}</small></span><b id="nvAiDashboardArrowV824">${dashboardCollapsedV824()?'⌄':'⌃'}</b></button><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b></div><div><small>Seguimientos</small><b id="nvAiStatFollow">${cs.inactive.length}</b></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
           <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos mayoristas están por entregar?">Pedidos</button></div>
           </dialog>
@@ -1754,11 +1752,11 @@
     toolsButton.onclick=()=>{if(!verifiedReaderOnlyV131()&&!toolsDialog.open)toolsDialog.showModal();};
     document.getElementById('nvAiCloseToolsV131').onclick=()=>toolsDialog.close();
     toolsDialog.addEventListener('click',event=>{
-      if(event.target===toolsDialog||event.target.closest('#nvAiThreadsToggleV825,#nvAiHistoryV824,#nvAiAdminCenterV840,#nvAiOpenActions,#nvAiControlV832,#nvAiExecutiveOpenV834,[data-nv-ai-local],[data-ai-q]'))toolsDialog.close();
+      if(event.target===toolsDialog||event.target.closest('#nvAiThreadsToggleV825,#nvAiHistoryV824,[data-nv-ai-local],[data-ai-q]'))toolsDialog.close();
     },true);
     document.getElementById('nvAiFeed').addEventListener('scroll',updateJumpV824,{passive:true});
 
-    directorModeV830=readDirectorModeV830(); document.querySelectorAll('[data-ai-mode-v830]').forEach(button=>button.onclick=()=>setDirectorModeV830(button.dataset.aiModeV830)); updateDirectorModeUIV830();
+    directorModeV830='auto';
     document.getElementById('nvAiChatsTopV131').onclick=showConversationHistoryV824;
     document.getElementById('nvAiNewV824').onclick=()=>{ if(!window.confirm||window.confirm('¿Iniciar una conversación nueva? La actual quedará guardada en Historial.')) startNewConversationV824(); };
     document.getElementById('nvAiDashboardToggleV824').onclick=()=>setDashboardCollapsedV824(!document.getElementById('nvAiDashboardV824').classList.contains('collapsed'));
@@ -1766,13 +1764,6 @@
     document.getElementById('nvAiSend').onclick=()=>ask();
     main.querySelectorAll('[data-nv-ai-local]').forEach(button=>button.onclick=()=>ask(button.dataset.nvAiLocal,{localOnly:true}));
     document.getElementById('nvAiRefreshRec').onclick=renderRecommendations;
-    document.getElementById('nvAiAdminCenterV840').onclick=openAdministrativeCenterV840;
-    document.getElementById('nvAiOpenActions').onclick=showActionHistory;
-    document.getElementById('nvAiControlV832').onclick=()=>openControlCenterV832();
-    document.getElementById('nvAiExecutiveOpenV834').onclick=()=>openControlCenterV832('overview');
-    document.getElementById('nvAiCheckEngine').onclick=async()=>{ await checkEngine(true); if(window.showToast) showToast(engineState.message||engineLabel()); };
-    document.getElementById('nvAiEngineBadge').onclick=()=>document.getElementById('nvAiCheckEngine')?.click();
-    document.getElementById('nvAiRecoverV831').onclick=()=>{resetPendingV831();window.showToast?.('Asistente recuperado y listo para una nueva consulta.');};
     const aiInput=document.getElementById('nvAiInput');
     const chatPage=main.querySelector('.nvAiChatFirstV131'),viewport=window.visualViewport;
     const nav=document.querySelector('nav.bottom');
@@ -1933,7 +1924,7 @@
     document.addEventListener('focusout',scheduleFabPositionV9);
     window.addEventListener('nv:ai-route-changed',()=>{syncEngineActorV131();ensureFab();});
     window.addEventListener('offline',()=>{if(externalEngineAllowed()&&adminAllowed())engineUnavailableV131('Sin internet. El análisis local sigue disponible.');});
-    window.addEventListener('online',()=>{if(document.getElementById('nvAiEngineBadge')&&externalEngineAllowed()&&adminAllowed())void checkEngine(true);});
+    window.addEventListener('online',()=>{if(document.getElementById('nvAiChatEngineV131')&&externalEngineAllowed()&&adminAllowed())void checkEngine(true);});
     setTimeout(ensureFab,250);
 
     // API pública vigente. V829 se conserva temporalmente porque la regresión
