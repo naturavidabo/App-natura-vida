@@ -1,17 +1,31 @@
 import { normalizePresentation } from './commands.mjs';
+import { summarizeDeliveryReadiness } from './delivery-readiness.mjs';
 // Read-only summaries. Caller owns authentication, RLS/scoping and complete pagination.
 // Adapter methods return {rows, checkedAt: ISO timestamp, complete:true} only after
 // successful reads. inventory() → {id,name,sku,stock,minStock}, salesToday({from,to})
 // → {id,total,status}, wholesalePending() → {id,status}, with canonical statuses below.
 const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
 export function parseBusinessQuery(text) {
-  const q=normalize(text).replace(/^[¿¡]+|[?.!]+$/g,'').replace(/^(?:pepe[, ]+|por favor[, ]+)/,'');
-  if (!q || q.length>300 || /\b(?:agrega|agregar|sube|subele|aumenta|aumentar|modifica|cambia|anula|borra|elimina|ajusta|fija|descuenta|registra)\b/.test(q)) return null;
+  let q=normalize(text).replace(/^[¿¡]+|[?.!]+$/g,'').replace(/^(?:pepe[, ]+|por favor[, ]+)/,'');
+  if (!q || q.length>300 || /\b(?:ingresa|ingresar|ingreses|incorpora|incorporar|mete|metele|agrega|agregar|agregues|anade|anadir|suma|sumar|incrementa|incrementar|sube|subele|aumenta|aumentar|modifica|modificar|cambia|cambiar|actualiza|establece|anula|borra|elimina|ajusta|fija|descuenta|registra|registrar|confirma|cancela|ejecuta)\b/.test(q)) return null;
+  if(/^(?:que (?:debo|tengo que|me conviene) (?:atender|hacer|revisar) primero(?: hoy)?|que priorizo(?: hoy)?|prioridades (?:del negocio|de hoy)|que es prioritario hoy)$/.test(q))
+    return {intent:'business_priorities'};
+  if(/^(?:que (?:pedidos (?:mayoristas )?)?(?:puedo|podemos) (?:entregar|completar)(?: hoy)?(?: con (?:mi |el )?(?:stock|inventario)(?: actual)?)?|(?:cuales|cuantos) pedidos (?:mayoristas )?(?:puedo entregar|tienen stock|puedo completar)(?: hoy)?|pedidos (?:mayoristas )?(?:listos para entregar|que puedo entregar))$/.test(q))
+    return {intent:'delivery_readiness'};
   const combined=q.match(/^(.+?)\s+y\s+(cuanto (?:me )?(?:falta|queda|hay)(?: por| para)? cobrar|saldo por cobrar|cuentas por cobrar)$/);
   if(combined){
     const sales=parseBusinessQuery(combined[1]);
     if(sales?.intent==='sales_today')return {intent:'sales_and_receivables',period:sales.period||'today',salesText:combined[1],receivablesText:combined[2]};
   }
+  // A bounded multi-read is accepted only if every complete clause independently parses.
+  const clauses=q.split(/\s*(?:;|\s+y\s+|\s+ademas\s+|\s+tambien\s+)\s*/).filter(Boolean);
+  if(clauses.length>=2&&clauses.length<=4){const parsed=clauses.map(c=>parseBusinessQuery(c));if(parsed.every(x=>x&& !['clarify','multi_read','business_overview'].includes(x.intent)))return {intent:'multi_read',clauses};}
+  // Explicit synonyms; never discard unknown filters or names.
+  if(/^(?:como (?:esta|va|marcha) (?:mi |el )?negocio|dame (?:un |el )?resumen (?:del|de mi) negocio|panorama (?:general|del negocio)|estado (?:general|del negocio))$/.test(q))return {intent:'business_overview'};
+  if(/^(?:inventario completo|todo el inventario|muestrame (?:todo )?el inventario|que productos (?:tengo|tenemos) disponibles|como esta (?:mi |el )?inventario)$/.test(q))return {intent:'inventory_overview'};
+  if(/^(?:que (?:productos|mercaderia) (?:necesito|debemos|debo|tengo que) reponer|que productos (?:estan por agotarse|faltan)|que necesito reponer)$/.test(q))return {intent:'low_stock'};
+  if(/^(?:quienes me deben(?: dinero)?|quien me debe(?: dinero)?|cuanto me deben|cuanto dinero (?:me deben|falta cobrar)|que dinero falta cobrar)$/.test(q))return {intent:'receivables_open'};
+  q=q.replace(/^(?:me puedes decir|podrias decirme|quisiera saber|quiero saber|necesito saber|dime|decime) /,'').replace(/^(?:cuanto (?:facturamos|facture|hemos vendido)) /,'cuanto vendimos ');
   const matches=[];
   if (/\b(?:stock bajo|stock critico|productos por agotarse|quedan pocas unidades|alertas de inventario)\b/.test(q)) matches.push({intent:'low_stock'});
   if (/\b(?:ventas?\b|vendi\b|vendimos\b|vendio\b)/.test(q)){
@@ -35,6 +49,8 @@ export function parseBusinessQuery(text) {
   const bareClient=q.match(/^(?:quiero (?:buscar|encontrar)|busca(?:r|me)?) (?:a )?([a-z][a-z' -]{1,75})$/)?.[1];
   if(bareClient&&!/\b(?:ventas?|pedidos?|stock|inventario|cobrar|cobranzas|pagos?|recibos?|facturas?|productos?)\b/.test(bareClient))return {intent:'client_search',field:'name',query:bareClient};
   if(/^(?:clientes|clientas)$/.test(q))return {intent:'clarify',answer:'Indica un nombre o una ubicación. Por ejemplo: «Clientes con María».'};
+  const priceQuery=q.match(/^(?:cuanto cuesta|cuanto vale|(?:dime |consulta |muestra(?:me)? )?precio(?:s)?(?: publico| mayorista| revendedor)? (?:de|del|de la)) (.+)$/)?.[1];
+  if(priceQuery)return {intent:'product_price',product:priceQuery};
   const product=q.match(/^(?:(?:cuanto|cuantos|cuantas) (?:stock (?:hay|queda)(?: de)?|me queda(?:n)?|queda(?:n)?)(?: de)?|(?:consulta|ver|muestra)?\s*(?:stock|existencias|inventario)(?: (?:actual )?(?:de|del|de la))?)\s+(.+)$/)?.[1];
   if (product) return {intent:'product_stock',product:product.replace(/^(?:del |de la |de |el |la )/,'')};
   if (/^(?:stock|existencias|inventario)$/.test(q)) return {intent:'clarify',answer:'Escribe el nombre o SKU del producto que quieres consultar, o pide stock bajo.'};
@@ -93,6 +109,38 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
   if (!p) return none('unsupported','Puedo consultar stock por producto, stock bajo, ventas de hoy y pedidos mayoristas por entregar. No preparo cambios en esta consulta.');
   const {intent}=p;
   if (intent==='clarify') return none(intent,p.answer);
+  if(intent==='business_overview'||intent==='multi_read'){
+    const queries=intent==='multi_read'?p.clauses:['Ventas de hoy','Ventas de este mes','Cuentas por cobrar','Stock bajo','Que pedidos puedo entregar hoy'];
+    const sections=await Promise.all(queries.map(q=>answerBusinessQuery(q,adapter,{now})));
+    const verified=sections.filter(s=>s.source==='supabase'&&!s.partial).length;
+    return {intent,answer:sections.map(s=>s.answer).join('\n'),source:verified===sections.length?'supabase':null,checked_at:verified===sections.length?new Date(now).toISOString():null,partial:verified!==sections.length,verifiedParts:verified,sections};
+  }
+  if(intent==='business_priorities'){
+    const [delivery,collection,stock]=await Promise.all(['Que pedidos puedo entregar hoy','Cuanto falta por cobrar','Stock bajo'].map(q=>answerBusinessQuery(q,adapter,{now})));
+    const confirmed=x=>x?.source==='supabase'&&Number.isFinite(Date.parse(x.checked_at));
+    const ship=confirmed(delivery)?delivery.delivery_plan?.counts:null;
+    const due=confirmed(collection)&&Number.isFinite(collection.pending_bob)?collection.pending_bob:null;
+    const low=confirmed(stock)&&Number.isSafeInteger(stock.count)?stock.count:null;
+    const stockUnknown=confirmed(stock)?stock.unverified_count:0;
+    if(!ship&&due===null&&low===null)return none(intent,'No pude verificar pedidos, cobranzas ni inventario. No puedo recomendar una prioridad con esos datos.');
+    const observations=[];
+    if(ship?.short)observations.push(`Revisá primero los ${ship.short} ${ship.short===1?'pedido con faltantes':'pedidos con faltantes'} antes de prometer la entrega.`);
+    else if(ship?.ready)observations.push(`Podés revisar los ${ship.ready} ${ship.ready===1?'pedido completo':'pedidos completos'} para coordinar la entrega.`);
+    if(due>0)observations.push('Revisá el saldo pendiente de ventas registradas. No incluye cuentas históricas importadas.');
+    if(low>0)observations.push('Revisá la reposición de los productos con stock bajo.');
+    if(!observations.length)observations.push('No encontré una acción urgente en los datos que pude verificar.');
+    if(!ship||ship.unverified||due===null||low===null||stockUnknown)observations.push('Hay datos sin verificar; no los tomé como cero.');
+    return {intent,answer:observations.join(' '),source:'supabase',checked_at:new Date(now).toISOString(),partial:!ship||!!ship.unverified||due===null||low===null||!!stockUnknown,
+      priorities:{ready:ship?.ready??null,short:ship?.short??null,orders_unverified:ship?.unverified??null,due,low,stock_unverified:stockUnknown}};
+  }
+  if(intent==='delivery_readiness'){
+    let plan=null;
+    try{plan=summarizeDeliveryReadiness(await adapter.deliveryReadiness(),now);}catch{}
+    if(!plan)return none(intent,'No pude cruzar pedidos con el stock actual. No puedo confirmar qué pedidos se pueden entregar.');
+    const c=plan.counts;
+    const answer=plan.total?`Pedidos mayoristas: ${c.ready} completos con el stock disponible, ${c.short} con faltantes y ${c.unverified} sin verificar.`:'No hay pedidos mayoristas pendientes sin venta vinculada.';
+    return {intent,answer,source:'supabase',checked_at:plan.checked_at,partial:c.unverified>0,delivery_plan:plan};
+  }
   if(intent==='sales_and_receivables'){
     const [sales,receivables]=await Promise.all([answerBusinessQuery(p.salesText,adapter,{now}),answerBusinessQuery(p.receivablesText,adapter,{now})]);
     const verified=sales.source==='supabase'&&receivables.source==='supabase';
@@ -128,16 +176,24 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
       for(const name of [...unlinked.values()].slice(0,4))notes.push(`«${name}» figura en Ventas sin ficha vinculada.`);
       return reply([intro,...notes].join(' '),{count:found.length,client_matches:matches});
     }
-    if (intent==='product_stock') {
+    if(intent==='inventory_overview'){
+      const valid=rows.filter(r=>label(r.name)&&Number.isFinite(signedStock(r.stock)));
+      if(rows.length&&!valid.length)return unavailable(intent);
+      const unverified=rows.length-valid.length;
+      return reply(`${valid.length} productos con stock disponible verificado. ${valid.slice(0,12).map(r=>label(r.name)+': '+signedStock(r.stock)+' unidades').join('; ')}${valid.length>12?' · Mostrando los primeros 12.':''}${unverified?' · '+unverified+' sin verificar.':''}`,{count:valid.length,unverified_count:unverified,partial:unverified>0});
+    }
+    if (intent==='product_stock'||intent==='product_price') {
       const query=normalizePresentation(p.product).replace(/^sku\s*:?\s*/,'').replace(/(\d)\s*ml\b/g,'$1 ml').replace(/\bde cien(?: ml)?$/,'de 100 ml');
       const canonical=v=>normalizePresentation(v).replace(/(\d)\s*ml\b/g,'$1 ml');
-      if (!query||/^\d+\s*(?:ml|g|kg|l)?$/.test(query)) return none('clarify','Indica el nombre o SKU del producto; la presentación sola no lo identifica.');
-      if (rows.some(r=>!label(r.name))) return unavailable(intent);
-      const exact=rows.filter(r=>canonical(r.name)===query||canonical(r.sku)===query);
-      const tokens=query.split(' ').filter(t=>!['de','del','la','el'].includes(t));
-      const suggestions=exact.length?exact:rows.filter(r=>tokens.every(t=>canonical(r.name+' '+(r.sku||'')).split(/[^a-z0-9]+/).includes(t)));
-      if (exact.length!==1) return reply(suggestions.length?'Hay posibles coincidencias. Indica el nombre exacto o SKU.':'No encontré un producto con ese nombre o SKU.',{matches:suggestions.slice(0,6).map(r=>({name:label(r.name),sku:label(r.sku)}))});
-      const row=exact[0], qty=signedStock(row.stock);
+      const tokens=query.split(' ').filter(t=>!['de','del','la','el','los','las','un','una'].includes(t));
+      if(!tokens.some(t=>/[a-z]{3,}/.test(t)))return none('clarify','Decime el nombre del producto, además del tamaño si corresponde.');
+      if(rows.some(r=>!label(r.name)))return unavailable(intent);
+      const bySku=/^sku\b/i.test(p.product);
+      const exact=rows.filter(r=>bySku?canonical(r.sku)===query:canonical(r.name)===query||canonical(r.sku)===query);
+      const candidates=exact.length||bySku?exact:rows.filter(r=>tokens.every(t=>canonical(r.name).split(/[^a-z0-9]+/).includes(t)));
+      if(candidates.length!==1)return reply(candidates.length?'Encontré varios productos. Elegí el que querés consultar.':'No encontré un producto con ese nombre.',{matches:candidates.slice(0,6).map(r=>({name:label(r.name),sku:label(r.sku)}))});
+      const row=candidates[0], qty=signedStock(row.stock);
+      if(intent==='product_price'){const prices=[['Público',row.public_price],['Mayorista',row.market_price],['Revendedor',row.reseller_price]].map(([label,value])=>({label,value:cents(value)}));const valid=prices.filter(x=>Number.isSafeInteger(x.value)&&x.value>0);if(!valid.length)return reply('No hay precios confirmados para '+label(row.name)+'.',{prices:[],partial:true});return reply(label(row.name)+': '+valid.map(x=>x.label+' Bs '+(x.value/100).toFixed(2)).join(' · ')+(valid.length<prices.length?' · Hay precios sin confirmar.':''),{prices:valid.map(x=>({label:x.label,bob:x.value/100})),partial:valid.length<prices.length});}
       if (!Number.isFinite(qty)) return reply(`No hay stock confirmado para ${label(row.name)}.`,{stock:null});
       return reply(`${label(row.name)}: ${qty} unidades disponibles.`,{stock:qty});
     }
@@ -176,13 +232,13 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
         const received=initial+paidBySale.get(r.id);
         if(!Number.isSafeInteger(total)||!Number.isSafeInteger(received)||initial>total)return unavailable(intent);
         const paid=Math.min(total,received), balance=total-paid;
-        if(balance>0)pending.push({reference:label(r.reference)||'Venta sin número',total,paid,balance});
+        if(balance>0)pending.push({reference:label(r.reference)||'Venta sin número',name:label(r.name),total,paid,balance});
       }
       let sold=0,collected=0,open=0;
       for(const p of pending){sold+=p.total;collected+=p.paid;open+=p.balance;}
       if(![sold,collected,open].every(Number.isSafeInteger))return unavailable(intent);
       const fmt=c=>'Bs '+(c/100).toFixed(2);
-      const examples=pending.sort((a,b)=>b.balance-a.balance).slice(0,5).map(p=>p.reference+': '+fmt(p.balance)).join('; ');
+      const examples=pending.sort((a,b)=>b.balance-a.balance).slice(0,5).map(p=>(p.name?p.name+' · ':'')+p.reference+': '+fmt(p.balance)).join('; ');
       let orders=null;
       try{orders=summarizeWholesaleExposure(await adapter.wholesaleExposure(),now)}catch{/* Preserve verified receipts when the order read is unavailable. */}
       const debt=`Saldo de ventas ya registradas: ${fmt(open)}${pending.length?' en '+pending.length+' ventas':''}.`;
@@ -195,9 +251,9 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
     if (intent==='sales_today') {
       // Caller maps valid booked sales to 'recorded' and annulled sales to 'voided'.
       if (rows.some(r=>!['recorded','voided'].includes(r.status))) return unavailable(intent);
-      const sales=rows.filter(r=>r.status==='recorded'), cents=sales.map(r=>Math.round(amount(r.total)*100));
-      if (cents.some(n=>!Number.isSafeInteger(n)||n<0)) return unavailable(intent);
-      const sum=cents.reduce((a,b)=>a+b,0);
+      const sales=rows.filter(r=>r.status==='recorded'), saleCents=sales.map(r=>cents(r.total));
+      if (saleCents.some(n=>!Number.isSafeInteger(n)||n<0)) return unavailable(intent);
+      const sum=saleCents.reduce((a,b)=>a+b,0);
       if (!Number.isSafeInteger(sum)) return unavailable(intent);
       const period=p.period||'today', headline={today:'Hoy',yesterday:'Ayer',week:'Esta semana (desde el lunes)',month:'Este mes'}[period];
       return reply(`${headline} (hora de Bolivia): ${sales.length} ventas registradas por Bs ${(sum/100).toFixed(2)}. No equivale a lo cobrado.`,{count:sales.length,total_bob:sum/100,period});
@@ -207,3 +263,5 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
     return reply(`${pending} pedidos mayoristas por entregar.`,{count:pending});
   } catch {return unavailable(intent);}
 }
+
+

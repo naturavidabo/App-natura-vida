@@ -1,9 +1,14 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.111.0';
 import { commandGuidance, parseCommand, proposal } from './commands.mjs';
 import { answerBusinessQuery, parseBusinessQuery } from './business-query.mjs';
-import { uuid, orderData, publicCatalog, signatureOK, sameOrderIntent, boundedBody } from './core.mjs';
+import { uuid, orderData, publicCatalog, signatureOK, sameOrderIntent, boundedBody, signApproval, verifyApproval, privateIntentInput, interpretGeminiRead } from './core.mjs';
 const env=(k)=>Deno.env.get(k)||'';
 const enabled=(k)=>env(k)==='true';
+// Administrator routes may start without optional channel secrets. Explicit false pauses them.
+const adminEnabled=()=>!env('NV12_ENABLED')||enabled('NV12_ENABLED');
+const writesEnabled=()=>!env('NV12_WRITES_ENABLED')||enabled('NV12_WRITES_ENABLED');
+// Deployment-only pilot in the isolated project. Never used for the production bundle.
+const testSkus=new Set(['PRUEBA-100','PRUEBA-200']);
 const catalogFields='id,name,category,public_price,stock';
 const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'};
 function output(status,data,origin=''){return new Response(JSON.stringify(data),{status,headers:{...headers,...(origin?{'Access-Control-Allow-Origin':origin,'Vary':'Origin'}:{})}});}
@@ -40,10 +45,10 @@ function businessAdapter(reader,intent){
  const snapshot=rows=>({rows,complete:true,checkedAt:new Date().toISOString()});
  return {
   async inventory(){
-   const config=intent==='low_stock'?checked(reader.from('app_records')
+   const config=['low_stock','business_priorities','business_overview','multi_read'].includes(intent)?checked(reader.from('app_records')
     .select('threshold:payload->value->lowStockThreshold').eq('store_name','settings').eq('record_id','main').eq('visibility','shared').order('updated_at',{ascending:false}).limit(1).maybeSingle()):Promise.resolve(null);
    const [products,settings,balances]=await Promise.all([
-     allBusinessRows((a,b)=>reader.from('products').select('id,name,sku',{count:'exact'}).eq('status','active').order('id').range(a,b)),
+     allBusinessRows((a,b)=>reader.from('products').select('id,name,sku,public_price,market_price,reseller_price',{count:'exact'}).eq('status','active').order('id').range(a,b)),
      config,checked(reader.rpc('nv131_inventory_balance'))
    ]);
    if(!balances||typeof balances!=='object'||Array.isArray(balances)||products.length!==Object.keys(balances).length||products.some(p=>!Object.hasOwn(balances,p.id)))throw Error('UNSTABLE_INVENTORY');
@@ -60,16 +65,19 @@ function businessAdapter(reader,intent){
   },
   async receivables(){
    const [sales,payments]=await Promise.all([
-    allBusinessRows((a,b)=>reader.from('sales').select('id,total,voided:payload->voided,deleted:payload->deletedAt,payment_status:payload->>paymentStatus,paid:payload->amountPaid,legacy_paid:payload->paidAmount,legacy_total_paid:payload->totalPaid,number:payload->>documentNumber,receipt:payload->>receiptNumber',{count:'exact'}).order('id').range(a,b)),
+    allBusinessRows((a,b)=>reader.from('sales').select('id,total,name:client_name,voided:payload->voided,deleted:payload->deletedAt,payment_status:payload->>paymentStatus,paid:payload->amountPaid,legacy_paid:payload->paidAmount,legacy_total_paid:payload->totalPaid,number:payload->>documentNumber,receipt:payload->>receiptNumber',{count:'exact'}).order('id').range(a,b)),
     allBusinessRows((a,b)=>reader.from('app_records').select('id:record_id,payload',{count:'exact'}).eq('store_name','receivablePayments').order('record_id').range(a,b))
    ]);
-   return {...snapshot(sales.map(s=>({id:s.id,total:s.total,paid:s.paid??s.legacy_paid??s.legacy_total_paid,payment_status:s.payment_status,reference:s.number||s.receipt,status:s.deleted||s.voided===true||s.voided==='true'||s.payment_status==='voided'?'voided':'recorded'}))),payments};
+   return {...snapshot(sales.map(s=>({id:s.id,total:s.total,name:s.name,paid:s.paid??s.legacy_paid??s.legacy_total_paid,payment_status:s.payment_status,reference:s.number||s.receipt,status:s.deleted||s.voided===true||s.voided==='true'||s.payment_status==='voided'?'voided':'recorded'}))),payments};
   },
   async salesToday({from,to}){
    const rows=await allBusinessRows((a,b)=>reader.from('sales')
      .select('id,total,voided:payload->voided,deleted:payload->deletedAt,payment_status:payload->>paymentStatus',{count:'exact'})
      .gte('created_at',from).lt('created_at',to).order('id').range(a,b));
    return snapshot(rows.map(p=>({id:p.id,total:p.total,status:(p.deleted!=null&&p.deleted!==false&&p.deleted!==0&&p.deleted!=='0'&&p.deleted!=='')||p.voided===true||p.voided==='true'||p.payment_status==='voided'?'voided':'recorded'})));
+  },
+  async deliveryReadiness(){
+   return await checked(reader.rpc('nv131_delivery_readiness_snapshot'));
   },
   async wholesaleExposure(){
    const rows=await allBusinessRows((a,b)=>reader.from('nvwh_orders').select('id,name,status,sale_id,lines',{count:'exact'}).eq('status','pending').is('sale_id',null).order('id').range(a,b));
@@ -83,12 +91,13 @@ function businessAdapter(reader,intent){
 }
 Deno.serve(async req=>{
  const url=new URL(req.url), route=url.pathname.split('/').filter(Boolean).at(-1), requestOrigin=req.headers.get('origin')||'';
- const allowed=env('NV12_ALLOWED_ORIGINS').split(',').map(s=>s.trim()).filter(Boolean), origin=allowed.includes(requestOrigin)?requestOrigin:'';
+ const pilot=false;
+ const allowed=(env('NV12_ALLOWED_ORIGINS')||'https://naturavidabo.github.io').split(',').map(s=>s.trim()).filter(Boolean), origin=pilot||allowed.includes(requestOrigin)?requestOrigin:'';
  const reply=(s,d)=>output(s,d,origin);
  try{
  if(requestOrigin&&!origin)return reply(403,{error:'Origen no autorizado'});
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization, apikey, content-type, x-client-info','Access-Control-Allow-Methods':'GET, POST, OPTIONS','Vary':'Origin'}});
- if(!enabled('NV12_ENABLED'))return reply(503,{error:'Integración no habilitada'});
+ if(!pilot&&(!adminEnabled()||(!['admin','diagnostics'].includes(route)&&!enabled('NV12_ENABLED'))))return reply(503,{error:'Integración no habilitada'});
  if(route==='whatsapp'&&req.method==='GET'){if(!enabled('NV12_WHATSAPP_ENABLED'))return reply(503,{error:'WhatsApp no habilitado'});const t=env('META_VERIFY_TOKEN');return t&&url.searchParams.get('hub.mode')==='subscribe'&&url.searchParams.get('hub.verify_token')===t?new Response(url.searchParams.get('hub.challenge')||''):reply(403,{error:'Verificación rechazada'});}
  const sb=db();
  if(route==='catalog'&&req.method==='GET'){if(!enabled('NV12_PUBLIC_ENABLED'))return reply(503,{error:'Tienda no habilitada'});if(!await quota(sb,'catalog',120))return reply(429,{error:'Intenta más tarde'});return reply(200,{products:publicCatalog(await catalog(sb))});}
@@ -160,44 +169,57 @@ Deno.serve(async req=>{
    if(error){if(['P0001','55P03'].includes(error.code))return reply(409,{error:'El estado, precio o stock cambió. Actualiza antes de repetir.'});throw Error('DB_ERROR');}
    return reply(200,{order:data});
   }
+  if(body.action==='agent_health'){return reply(200,{local:true,approval:(env('NV1322_APPROVAL_SECRET')||env('SUPABASE_SERVICE_ROLE_KEY')).length>=16,gemini_configured:enabled('NV1322_GEMINI_ENABLED')&&Boolean(env('GEMINI_API_KEY'))&&/^gemini-[a-z0-9.-]{1,60}$/.test(env('GEMINI_MODEL')),gemini_scope:'generic_read_intent_only',writes:writesEnabled()});}
   if(body.action==='business_query'){
    if(typeof body.question!=='string'||body.question.trim().length<2||body.question.length>300)
      return reply(400,{error:'Escribe una consulta de hasta 300 caracteres.'});
-   const parsed=parseBusinessQuery(body.question);
+   let question=body.question, parsed=parseBusinessQuery(question), interpreted=false;
+   if(!parsed&&enabled('NV1322_GEMINI_ENABLED')&&body.allow_gemini===true&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')&&privateIntentInput(question)&&await checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor}))){
+    const canonical=await interpretGeminiRead(question,{key:env('GEMINI_API_KEY'),model:env('GEMINI_MODEL'),fetcher:fetch});
+    if(canonical){question=canonical;parsed=parseBusinessQuery(question);interpreted=Boolean(parsed);}
+   }
    const adapter=parsed&&parsed.intent!=='clarify'?businessAdapter(authenticatedReader(req),parsed.intent):{};
-   return reply(200,await answerBusinessQuery(body.question,adapter));
+   const result=await answerBusinessQuery(question,adapter);
+   return reply(200,{...result,interpreter:interpreted?'gemini':'local',...(interpreted?{interpreted_query:question}:{})});
   }
   if(body.action==='workspace'){
    const since=new Date(Date.now()-86400000).toISOString();
    const [products,web,whatsapp,errors,operations]=await Promise.all([commandCatalog(sb),countRows(sb.from('nv12_inbox').select('id',{count:'exact',head:true}).eq('status','pending').eq('channel','web')),countRows(sb.from('nv12_inbox').select('id',{count:'exact',head:true}).eq('status','pending').eq('channel','whatsapp')),countRows(sb.from('nv12_diagnostics').select('id',{count:'exact',head:true}).gte('created_at',since)),countRows(sb.from('nv12_audit').select('request_id',{count:'exact',head:true}).gte('created_at',since))]);
-   return reply(200,{source:'supabase',checked_at:new Date().toISOString(),products,counts:{web,whatsapp,errors,operations},configuration:{writes:enabled('NV12_WRITES_ENABLED'),web:enabled('NV12_PUBLIC_ENABLED'),web_chat:enabled('NV12_PUBLIC_ENABLED')&&enabled('NV12_PUBLIC_AI_ENABLED'),whatsapp:enabled('NV12_WHATSAPP_ENABLED'),meta_credentials_present:['META_PHONE_NUMBER_ID','META_APP_SECRET','META_VERIFY_TOKEN','META_ACCESS_TOKEN','META_GRAPH_VERSION'].every(k=>Boolean(env(k))),external_ai:'paused',pepe:'not_verified'}});
+   return reply(200,{source:'supabase',checked_at:new Date().toISOString(),products,counts:{web,whatsapp,errors,operations},configuration:{writes:writesEnabled(),web:enabled('NV12_PUBLIC_ENABLED'),web_chat:enabled('NV12_PUBLIC_ENABLED')&&enabled('NV12_PUBLIC_AI_ENABLED'),whatsapp:enabled('NV12_WHATSAPP_ENABLED'),meta_credentials_present:['META_PHONE_NUMBER_ID','META_APP_SECRET','META_VERIFY_TOKEN','META_ACCESS_TOKEN','META_GRAPH_VERSION'].every(k=>Boolean(env(k))),external_ai:enabled('NV1322_GEMINI_ENABLED')&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')?'configured_not_verified':'paused',pepe:'not_verified'}});
   }
   if(body.action==='overview'){const [products,inbox,diagnostics,audit]=await Promise.all([catalog(sb),checked(sb.from('nv12_inbox').select('id,channel,kind,status,data,created_at').order('created_at',{ascending:false}).limit(30)),checked(sb.from('nv12_diagnostics').select('kind,component,created_at').order('created_at',{ascending:false}).limit(50)),checked(sb.from('nv12_audit').select('actor,action,detail,created_at').order('created_at',{ascending:false}).limit(20))]);return reply(200,{products,inbox,diagnostics,audit});}
   if(body.action==='propose_command'||body.action==='propose_price'){
    const cmd=parseCommand(body.question);
    if(!cmd)return reply(200,{question:commandGuidance(body.question)});
-   const prepared=proposal(cmd,await commandCatalog(sb),typeof body.selected_id==='string'?body.selected_id:null);
-   if(cmd.kind==='stock'&&prepared.draft){
-    const result=await checked(sb.rpc('nv131_stock_balance',{p_product:prepared.draft.product_id}));
+   const p=proposal(cmd,await commandCatalog(sb),typeof body.selected_id==='string'?body.selected_id:null);
+   if(cmd.kind==='stock'&&p.draft){
+    const result=await checked(sb.rpc('nv131_stock_balance',{p_product:p.draft.product_id}));
     const physical=Number(result?.physical),committed=Number(result?.committed);
-    if(result?.valid!==true||result.physical==null||result.committed==null||!Number.isSafeInteger(physical)||!Number.isSafeInteger(committed)||committed<0||committed>1000000000||physical!==prepared.draft.before)
+    if(result?.valid!==true||result.physical==null||result.committed==null||!Number.isSafeInteger(physical)||!Number.isSafeInteger(committed)||committed<0||committed>1000000000||physical!==p.draft.before)
      return reply(200,{question:'No pude verificar el saldo actual y sus faltantes. No se modificó nada. Vuelve a preparar la orden.'});
-    Object.assign(prepared.draft,{committed,available_before:physical-committed,available_after:prepared.draft.after-committed});
+    Object.assign(p.draft,{committed,available_before:physical-committed,available_after:p.draft.after-committed});
    }
-   return reply(200,{...prepared,can_apply:enabled('NV12_WRITES_ENABLED')});
+   if(p.draft)Object.assign(p.draft,await signApproval(env('NV1322_APPROVAL_SECRET')||env('SUPABASE_SERVICE_ROLE_KEY'),actor,p.draft));
+   return reply(200,{...p,can_apply:writesEnabled()||(pilot&&p.draft?.kind==='stock'&&testSkus.has(p.draft.sku))});
   }
   if(body.action==='apply_command'||body.action==='set_public_price'){
    const kind=body.action==='set_public_price'?'price':body.kind;
    const before=body.action==='set_public_price'?body.expected_price:body.before;
    const after=body.action==='set_public_price'?body.new_price:body.after;
-   if(!enabled('NV12_WRITES_ENABLED'))return reply(400,{code:'WRITES_DISABLED',error:'Los cambios por asistente están en pausa.'});
+
    if(body.confirmed!==true||!uuid(body.request_id)||typeof body.product_id!=='string'||!['price','stock'].includes(kind)||typeof before!=='number'||typeof after!=='number'||!Number.isFinite(before)||!Number.isFinite(after)||before<0||after<=0)return reply(400,{error:'Operación no habilitada o inválida'});
    if(kind==='stock'&&(!Number.isSafeInteger(before)||!Number.isSafeInteger(after)||!Number.isSafeInteger(body.delta)||body.delta<=0||after-before!==body.delta))return reply(400,{error:'Ingreso de stock inválido'});
+   if(!writesEnabled()){
+     if(!pilot||kind!=='stock')return reply(400,{code:'WRITES_DISABLED',error:'Los cambios por asistente están en pausa.'});
+     const product=await checked(sb.from('products').select('sku').eq('id',body.product_id).eq('status','active').maybeSingle());
+     if(!testSkus.has(product?.sku))return reply(403,{code:'WRITES_DISABLED',error:'Solo se puede ajustar stock de los dos productos de prueba.'});
+   }
    if(kind==='stock'&&(!Number.isSafeInteger(body.committed)||body.committed<0||body.committed>1000000000))return reply(409,{error:'Vuelve a preparar la orden para verificar el saldo actual.'});
+   if(!await verifyApproval(env('NV1322_APPROVAL_SECRET')||env('SUPABASE_SERVICE_ROLE_KEY'),actor,{...body,kind,before,after}))return reply(409,{code:'APPROVAL_INVALID',error:'La aprobación no coincide o venció. Consulta el estado y prepara una orden nueva.'});
    const {data,error}=kind==='stock'
     ?await sb.rpc('nv131_apply_stock_balance',{p_actor:actor,p_request:body.request_id,p_product:body.product_id,p_before:before,p_after:after,p_committed:body.committed})
     :await sb.rpc('nv12_apply_command',{p_actor:actor,p_request:body.request_id,p_product:body.product_id,p_kind:kind,p_expected:before,p_after:after});
-   if(error){if(['P0001','55P03'].includes(error.code))return reply(409,{error:'El valor cambió, el producto no está disponible o la solicitud no coincide. Consulta el estado antes de generar otra orden.'});throw Error('DB_ERROR');}
+   if(error){if(['P0001','55P03','40001','40P01'].includes(error.code))return reply(409,{error:'El valor cambió, el producto no está disponible o la solicitud no coincide. Consulta el estado antes de generar otra orden.'});throw Error('DB_ERROR');}
    return reply(200,{result:data});
   }
   if(body.action==='command_status'&&uuid(body.request_id)){
@@ -211,3 +233,4 @@ Deno.serve(async req=>{
  return reply(404,{error:'Ruta no encontrada'});
  }catch(e){console.error('nv-agent:',e.message==='AI_NOT_CONFIGURED'?'AI_NOT_CONFIGURED':'operation_failed');return reply(503,{error:'Operación no disponible; comprueba configuración o vuelve a consultar'});}
 });
+

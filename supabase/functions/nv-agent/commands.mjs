@@ -4,7 +4,7 @@ const spokenMl = {sesenta:60,cien:100,ciento:100,doscientos:200,trescientos:300,
 export function normalizePresentation(value){
  return norm(value).replace(/\b(\d+|sesenta|cien|ciento|doscientos|trescientos|cuatrocientos|quinientos|seiscientos|setecientos|ochocientos|novecientos|mil)\s*(?:ml|mililitros?)\b/g,(_,amount)=>(spokenMl[amount]??amount)+' ml');
 }
-const additive='(?:agrega|agregar|agregale|anade|anadir|anadele|aumenta|aumentar|aumentale|incrementa|incrementar|incrementale|suma|sumar|sumale|sube|subir|subele)';
+const additive='(?:ingresa|ingresar|ingresale|incorpora|incorporar|mete|metele|agrega|agregar|agregale|anade|anadir|anadele|aumenta|aumentar|aumentale|incrementa|incrementar|incrementale|suma|sumar|sumale|sube|subir|subele)';
 const singles=['cero','uno','dos','tres','cuatro','cinco','seis','siete','ocho','nueve','diez','once','doce','trece','catorce','quince','dieciseis','diecisiete','dieciocho','diecinueve','veinte','veintiuno','veintidos','veintitres','veinticuatro','veinticinco','veintiseis','veintisiete','veintiocho','veintinueve'];
 const tens=['treinta','cuarenta','cincuenta','sesenta','setenta','ochenta','noventa'];
 const quant='(?:[0-9]+|'+singles.join('|')+'|un|una|veintiun|veintiuna|cien|(?:'+tens.join('|')+')(?: y (?:'+singles.slice(1,10).join('|')+'|un|una))?)';
@@ -42,11 +42,12 @@ function validProductWording(name){
 }
 export function parseCommand(text){
  if(typeof text!=='string'||text.length>500)return null;
- const q=cleanInstruction(text);
- if(/\b(?:no|pero|salvo|en vez de)\b/.test(q))return null;
- let m=q.match(/^(?:cambia|cambiar|modifica|actualiza)\s+el\s+precio\s+publico\s+(?:del|de la|de)\s+(.+?)\s+a\s+(?:bs\.?\s*)?(\d+(?:[.,]\d{1,2})?)$/);
+ let q=cleanInstruction(text).replace(/^(?:quiero que|necesito que|podrias|puedes|por favor puedes) /,'').replace(/^(?:ingreses|agregues|anadas|sumes|incrementes) /,'agrega ').replace(/^(?:cambies|modifiques|actualices) /,'cambia ');
+ if(/\b(?:no|pero|salvo|en vez de|ademas|luego|despues)\b/.test(q))return null;
+ let m=q.match(/^(?:cambia|cambiar|modifica|actualiza|fija|establece|pon)\s+(?:el\s+)?precio\s+publico\s+(?:del|de la|de)\s+(.+?)\s+(?:a|en)\s+(?:bs\.?\s*)?(\d+(?:[.,]\d{1,2})?)(?:\s*(?:bs\.?|bolivianos))?$/);
  if(m){const value=Number(m[2].replace(',','.'));return value>0&&value<=1000000?{kind:'price',query:m[1],value}:null;}
- m=q.match(deltaPrefix)||q.match(deltaOf);
+ m=q.match(new RegExp('^'+additive+' ('+quant+') '+unitWord+' (?:de|del|de la) (.+?) (?:al|en el) inventario$'))||q.match(new RegExp('^'+additive+' ('+quant+') '+unitWord+' (?:de|del|de la) (.+?) (?:al|en el) stock$'))||q.match(deltaPrefix)||q.match(deltaOf);
+ if(!m){const implicit=q.match(new RegExp('^(?:ingresa|ingresar|agrega|agregar|incorpora|incorporar|mete) ('+quant+') ([a-z].{2,143})$'));if(implicit&&!/^(?:ml|mililitros?|l|litros?|g|gramos?|kg|kilogramos?|stock|inventario|unidades|frascos)(?:\b|$)/.test(implicit[2])){implicit[2]=implicit[2].replace(/^(aceites|cremas|jabones)\b/,v=>({aceites:'aceite',cremas:'crema',jabones:'jabon'})[v]);m=implicit;}}
  const suffix=m?null:q.match(deltaSuffix);
  if(suffix)m=[suffix[0],suffix[2],suffix[1]];
  if(m){const value=quantityValue(m[1]);return validProductWording(m[2])&&Number.isSafeInteger(value)&&value>0&&value<=1000000?{kind:'stock',query:m[2],value}:null;}
@@ -78,3 +79,4 @@ export function proposal(command,rows,selectedId=null){
  if(!Number.isFinite(before)||before<0||!Number.isFinite(after)||after>1000000000||(command.kind==='stock'&&(!Number.isSafeInteger(before)||!Number.isSafeInteger(after))))return {question:'El valor actual no es válido para esta operación. Revisa el inventario.'};
  return {draft:{kind:command.kind,product_id:p.id,product_name:p.name,sku:p.sku||'',before,after,delta:command.kind==='stock'?command.value:null,request_id:crypto.randomUUID()}};
 }
+
