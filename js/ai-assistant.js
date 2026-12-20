@@ -72,10 +72,12 @@
   function uid(){ return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2,8)}`; }
   function clampText(v,max=300){ return String(v??'').replace(/\s+/g,' ').trim().slice(0,max); }
   function safeHtml(v){ return esc(v).replace(/\n/g,'<br>'); }
+  function geminiIntentAllowedV1322(){ return window.NATURA_ONLINE_CONFIG?.agentGeminiIntentEnabled===true&&adminAllowed(); }
   function engineLabel(mode=engineState.mode){
     if(mode==='external')return engineState.responseVerified?'Motor conectado':'Motor por verificar';
     if(mode==='checking')return 'Comprobando motor';
-    return mode==='unavailable'?'Motor no disponible':'Modo local · Sin motor externo';
+    if(mode==='unavailable')return 'Motor no disponible';
+    return geminiIntentAllowedV1322()?'Motor local · Gemini opcional':'Modo local · Sin motor externo';
   }
   function engineClass(mode=engineState.mode){ return mode==='external'?(engineState.responseVerified?'online':'checking'):mode==='checking'?'checking':mode==='unavailable'?'warning':'local'; }
   function getSupabaseForAI(){ try { return window.getSupabaseClient ? getSupabaseClient() : null; } catch(_) { return null; } }
@@ -770,7 +772,7 @@
     if(verifiedReaderOnlyV131())return null;
     syncEngineActorV131();
     if(!adminAllowed()) return engineState;
-    if(!externalEngineAllowed()){engineState={...engineState,mode:'local',configured:false,responseVerified:false,checkedAt:0,usage:null,message:'No se usa un proveedor externo. El análisis local sigue disponible.'};updateEngineUI();return engineState;}
+    if(!externalEngineAllowed()){engineState={...engineState,mode:'local',configured:false,responseVerified:false,checkedAt:0,usage:null,message:geminiIntentAllowedV1322()?'El motor local responde. Gemini puede interpretar algunas consultas; se indica si intervino.':'El análisis funciona sin proveedor externo.'};updateEngineUI();return engineState;}
     if(!navigator.onLine){engineState={...engineState,mode:'unavailable',responseVerified:false,checkedAt:0,message:'Sin internet. El análisis local sigue disponible.'};updateEngineUI();return engineState;}
     if(engineHealthRequestV131)return engineHealthRequestV131;
     if(!force && engineState.checkedAt && Date.now()-engineState.checkedAt<ENGINE_HEALTH_TTL) return engineState;
