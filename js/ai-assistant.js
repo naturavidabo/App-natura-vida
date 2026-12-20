@@ -167,13 +167,20 @@
     return memoAiCalcV9('clients',()=>{
     const {clients,sales}=dataset();
     const cutoff=Date.now()-30*86400000;
+    const lastPurchase=new Map();
+    for(const sale of sales){
+      const id=String(sale?.clientId||'');
+      if(!id||sale.voided||sale.paymentStatus==='voided'||(window.saleVisibleToCurrentBusinessV801&&!saleVisibleToCurrentBusinessV801(sale)))continue;
+      const value=sale.date||sale.createdAt;
+      const at=typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)?Date.parse(value+'T00:00:00-04:00'):dateMs(value);
+      if(at>(lastPurchase.get(id)||0))lastPurchase.set(id,at);
+    }
     const inactive=clients.filter(c=>{
-      const own=sales.filter(s=>String(s.clientId||'')===String(c.id||''));
-      const last=Math.max(0,...own.map(s=>Number(new Date(s.date||s.createdAt||0))||0));
-      return own.length>0 && last<cutoff;
+      const last=lastPurchase.get(String(c.id||''));
+      return last>0&&last<cutoff;
     });
     const incomplete=clients.filter(c=>!String(c.phone||c.whatsapp||'').trim() || !String(c.name||c.businessName||'').trim());
-    return {inactive,incomplete,total:clients.length};
+    return {inactive,incomplete,total:clients.length,lastPurchase};
     });
   }
   function stockStats(){
@@ -1723,6 +1730,15 @@
     const limit=Number.isFinite(ss.threshold)?'<small>Umbral: '+number.format(ss.threshold)+' u.</small>':'';
     return limit+list(rows.slice(0,4))+(extra.length?'<details><summary>Ver '+number.format(extra.length)+' más</summary>'+list(extra)+'</details>':'');
   }
+  function renderPanelRepeatClientsV1322(cs){
+    if(!cs.total)return '<small>Sin datos de clientes en el panel.</small>';
+    if(!cs.inactive.length)return '<small>Ningún cliente con más de 30 días sin recompra.</small>';
+    const date=new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',day:'numeric',month:'short',year:'numeric'});
+    const key=c=>String(c.id||'');
+    const name=c=>clientDisplayName(c)||'Cliente sin nombre';
+    const rows=[...cs.inactive].sort((a,b)=>cs.lastPurchase.get(key(a))-cs.lastPurchase.get(key(b))||name(a).localeCompare(name(b),'es'));
+    return '<details><summary style="font-size:.78rem;cursor:pointer">Ver última compra</summary><ol aria-label="Clientes sin recompra, del más antiguo al más reciente" style="margin:.35rem 0;padding-left:1rem;font-size:.76rem;line-height:1.4">'+rows.map(c=>'<li style="padding:.22rem 0;overflow-wrap:anywhere">'+esc(name(c))+'<small>Última compra: '+esc(date.format(new Date(cs.lastPurchase.get(key(c)))))+'</small></li>').join('')+'</ol></details>';
+  }
   function statsSnapshot(){
     const st=salesStats(30),cs=clientStats(),ss=stockStats();
     return {st,cs,ss};
@@ -1735,6 +1751,7 @@
     Object.entries(values).forEach(([id,value])=>{ const el=document.getElementById(id); if(el) el.textContent=String(value); });
     const healthReview=document.getElementById('nvAiHealthReviewV1322');if(healthReview)healthReview.textContent=renderHealthReviewV1322();
     const criticalStock=document.getElementById('nvAiPanelCriticalStockV1322');if(criticalStock){const markup=renderPanelCriticalStockV1322(ss);if(criticalStock.dataset.markup!==markup){criticalStock.innerHTML=markup;criticalStock.dataset.markup=markup;}}
+    const repeatClients=document.getElementById('nvAiPanelRepeatClientsV1322');if(repeatClients){const markup=renderPanelRepeatClientsV1322(cs);if(repeatClients.dataset.markup!==markup){const wasOpen=repeatClients.querySelector('details')?.open===true;repeatClients.innerHTML=markup;repeatClients.dataset.markup=markup;if(wasOpen&&repeatClients.querySelector('details'))repeatClients.querySelector('details').open=true;}}
   }
   function renderRecommendations(){
     updateControlIndicatorsV832();
@@ -1755,7 +1772,7 @@
           <dialog class="nvAiToolsDialogV131" id="nvAiToolsDialogV131" aria-labelledby="nvAiToolsTitleV131">
             <div class="nvAiToolsHeadV131"><h2 id="nvAiToolsTitleV131">Panel gerencial</h2><button type="button" id="nvAiCloseToolsV131" aria-label="Cerrar herramientas">✕</button></div>
             
-          <section class="nvAiDashboardV824" id="nvAiDashboardV824"><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b><div id="nvAiPanelCriticalStockV1322" style="overflow-wrap:anywhere">${renderPanelCriticalStockV1322(ss)}</div></div><div><small>Seguimientos</small><b id="nvAiStatFollow">${cs.inactive.length}</b></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b><small id="nvAiHealthReviewV1322" style="display:block;white-space:normal;line-height:1.4">${esc(renderHealthReviewV1322())}</small></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
+          <section class="nvAiDashboardV824" id="nvAiDashboardV824"><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b><div id="nvAiPanelCriticalStockV1322" style="overflow-wrap:anywhere">${renderPanelCriticalStockV1322(ss)}</div></div><div><small>Clientes sin recompra</small><b id="nvAiStatFollow">${cs.inactive.length}</b><div id="nvAiPanelRepeatClientsV1322">${renderPanelRepeatClientsV1322(cs)}</div></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b><small id="nvAiHealthReviewV1322" style="display:block;white-space:normal;line-height:1.4">${esc(renderHealthReviewV1322())}</small></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
           <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos mayoristas están por entregar?">Pedidos</button></div>
           </dialog>
           <button type="button" id="nvAiInboxNoticeV131" class="btn outline nvAiInboxNoticeV131" hidden></button><div class="nvAiFeed" id="nvAiFeed" aria-live="polite"></div><button type="button" class="nvAiJumpLatestV824" id="nvAiJumpLatestV824" aria-label="Ir al mensaje más reciente">↓</button>
