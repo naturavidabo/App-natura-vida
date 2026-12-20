@@ -1725,7 +1725,6 @@
           <section class="nvAiDashboardV824 ${dashboardCollapsedV824()?'collapsed':''}" id="nvAiDashboardV824"><button type="button" class="nvAiDashboardToggleV824" id="nvAiDashboardToggleV824"><span>Panel gerencial <small id="nvAiDashboardStateV824">${dashboardCollapsedV824()?'Mostrar':'Ocultar'}</small></span><b id="nvAiDashboardArrowV824">${dashboardCollapsedV824()?'⌄':'⌃'}</b></button><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b></div><div><small>Seguimientos</small><b id="nvAiStatFollow">${cs.inactive.length}</b></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
           <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos mayoristas están por entregar?">Pedidos</button></div>
           </dialog>
-          <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap;padding:4px 10px" role="group" aria-label="Accesos de gestión"><button class="btn outline sm" type="button" data-nv-ai-focus="pedidos">Pedidos</button><button class="btn outline sm" type="button" data-nv-ai-focus="por-cobrar">Cobranzas</button><button class="btn outline sm" type="button" data-nv-ai-focus="overdue">Vencidos</button></div>
           <button type="button" id="nvAiInboxNoticeV131" class="btn outline nvAiInboxNoticeV131" hidden></button><div class="nvAiFeed" id="nvAiFeed" aria-live="polite"></div><button type="button" class="nvAiJumpLatestV824" id="nvAiJumpLatestV824" aria-label="Ir al mensaje más reciente">↓</button>
           <small id="nvAiMicStatusV131" class="nvAiMicStatusV131" role="status" aria-live="polite"></small><div class="nvAiComposer"><textarea id="nvAiInput" rows="1" placeholder="Escribe tu consulta…"  aria-label="Consulta para el asistente" data-nv-no-dirty="true"></textarea><button id="nvAiMicV131" type="button" aria-label="Dictar consulta" title="Dictar consulta"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="8.5" y="2.5" width="7" height="13" rx="3.5"/><path d="M5.5 11.5v1a6.5 6.5 0 0 0 13 0v-1M12 19v3m-3 0h6"/></svg></button><button id="nvAiSend" type="button" aria-label="Enviar">➤</button></div>
         </div>
@@ -1735,17 +1734,6 @@
     document.getElementById('nvAiBack').onclick=()=>window.navigateTo(lastNonAiTab||'inicio');
     document.getElementById('nvAiInboxNoticeV131').onclick=()=>{if(adminAllowed())void window.openInboxPanel?.();};
     paintAssistantInboxV131();
-    main.querySelectorAll('[data-nv-ai-focus]').forEach(button=>button.onclick=async()=>{
-      if(!adminAllowed())return;
-      const target=button.dataset.nvAiFocus;
-      if(target==='pedidos'){await window.navigateTo?.('pedidos');return;}
-      await window.navigateTo?.('por-cobrar');
-      if(window.AppState?.currentTab!=='por-cobrar')return;
-      const status=document.getElementById('nv820Status');
-      if(!status)return;
-      status.value=target==='overdue'?'overdue':'';
-      status.dispatchEvent(new Event('change',{bubbles:true}));
-    });
     const toolsDialog=document.getElementById('nvAiToolsDialogV131');
     const toolsButton=document.getElementById('nvAiToolsV131');
     if(verifiedReaderOnlyV131())toolsButton.remove();
