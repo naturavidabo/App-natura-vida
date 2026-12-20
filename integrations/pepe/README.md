@@ -1,0 +1,7 @@
+# Pepe — integración pospuesta
+El contrato OpenAPI anterior se conserva como referencia del catálogo y vista administrativa de pruebas. No se registró un conector ni se activó API OpenAI, Gemini, WhatsApp o facturación. Los comandos locales de la candidata funcionan independientemente de Pepe; no se exponen escrituras en este contrato. No desplegar ni conectar con producción.
+
+## V12.2 — dos vías separadas
+- Navegador autorizado: Pepe puede intentar entrar al entorno de pruebas como usuario autorizado, usar Centro inteligente → Radar para revisar alertas y preparar órdenes. No compartir contraseña, tokens ni claves; el propietario autentica en su sesión según las capacidades del producto. No usar sesión administrativa de producción para experimentos. No se ha comprobado el acceso de Pepe.
+- Contrato OpenAPI: `workspace` devuelve conteos de bandeja, catálogo administrativo y configuración del servidor; `overview` es privado y contiene datos de contacto. El contrato es de referencia, no un conector instalado ni un mecanismo OAuth delegado. La API requiere JWT de usuario con rol central_admin vigente y no concede permisos por describir una acción. No usar claves de servicio en el cliente. No se afirma compatibilidad con el plan Plus ni ausencia de límites de uso de Pepe.
+- Los adaptadores Gemini/OpenAI/Claude se mantienen en código sin llamadas externas. Para una futura activación, separar interpretación de ejecución, revisar privacidad y presupuesto, y probar credenciales y cuotas en staging. Nunca habilitar proveedores de pago automáticamente.

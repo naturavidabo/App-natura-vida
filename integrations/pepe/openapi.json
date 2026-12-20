@@ -1,0 +1,75 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Natura Vida Agent (staging)",
+    "version": "12.2.0"
+  },
+  "servers": [
+    {
+      "url": "https://PROYECTO-DE-PRUEBA.supabase.co/functions/v1/nv-agent"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "userJwt": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "paths": {
+    "/catalog": {
+      "get": {
+        "operationId": "getPublicCatalog",
+        "responses": {
+          "200": {
+            "description": "Catálogo público"
+          }
+        }
+      }
+    },
+    "/admin": {
+      "post": {
+        "operationId": "getAdminOverview",
+        "security": [
+          {
+            "userJwt": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "workspace",
+                      "overview"
+                    ]
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Vista administrativa privada"
+          },
+          "403": {
+            "description": "No autorizado"
+          }
+        },
+        "description": "Consulta administrativa autenticada. Preferir workspace (sin datos de contacto). Overview incluye datos comerciales privados; no compartir fuera de sesión autorizada. El esquema no reemplaza los permisos del servidor."
+      }
+    }
+  }
+}

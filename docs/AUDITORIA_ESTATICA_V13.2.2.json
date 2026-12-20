@@ -1,0 +1,10 @@
+{
+  "version": "13.2.2",
+  "scope": "static-local-only",
+  "checks": 104,
+  "issues": [],
+  "limitations": [
+    "No verifica servicios externos, base de datos ni comportamiento de botones.",
+    "Las pruebas de navegador usan datos ficticios."
+  ]
+}

@@ -1,3 +1,0 @@
-Natura Vida V8.3.1
-Director Administrativo Inteligente.
-Modo operativo determinista, modo analítico y selección automática.

@@ -1,8 +1,8 @@
-/* app-update.js — V10.1.10: actualización segura con sesión persistente. */
+/* app-update.js — V13.1.0: actualización segura con sesión persistente. */
 
 (() => {
-  const CURRENT_VERSION = '10.1.10';
-  const BUILD_ID = '2026-10-31-v10110-contraste-carrito';
+  const CURRENT_VERSION = '13.2.2';
+  const BUILD_ID = CURRENT_VERSION;
   const UPDATE_DIAG_KEY = 'nv833-update-diagnostics';
   const RELOAD_GUARD_KEY = 'nv833-controller-reload';
   let registration = null;
@@ -131,7 +131,7 @@
   }
   async function installAppUpdateManager() {
     if (!('serviceWorker' in navigator)) return { ok: false, unsupported: true };
-    registration = await navigator.serviceWorker.register('./service-worker.js?v=10.1.10', { updateViaCache: 'none' });
+    registration = await navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' });
     watchRegistration(registration);
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!updateRequested || controllerReloaded) return;
@@ -177,13 +177,14 @@
   async function activateAppUpdate() {
     if (updateBusy) return;
     if (!navigator.onLine) return window.showToast?.('Se necesita internet para actualizar.', 'error');
+    if (!canReloadSafelyV840()) return;
     updateBusy = true; updateRequested = true; emitUpdateState();
     try {
       recordUpdate({ lastAttemptAt: Date.now(), lastStatus: 'protecting-session', lastError: '' });
       const protectedSession = await protectSessionBeforeUpdate();
       if (window.AppState?.session?.isAuthenticated && !protectedSession?.ok) throw new Error('No se confirmó la copia persistente de la sesión. La actualización fue detenida para evitar cerrar tu cuenta.');
       if (!registration && 'serviceWorker' in navigator) {
-        registration = await navigator.serviceWorker.getRegistration('./') || await navigator.serviceWorker.register('./service-worker.js?v=10.1.10', { updateViaCache: 'none' });
+        registration = await navigator.serviceWorker.getRegistration('./') || await navigator.serviceWorker.register('./service-worker.js', { updateViaCache: 'none' });
         watchRegistration(registration);
       }
       recordUpdate({ lastStatus: 'checking-worker' });
@@ -194,7 +195,10 @@
         recordUpdate({ lastStatus: 'activating-worker' });
         waiting.postMessage({ type: 'SKIP_WAITING' });
         setTimeout(() => {
-          if (!controllerReloaded) safeReload('activation-timeout-reload');
+          if (controllerReloaded) return;
+          updateBusy = false; updateRequested = false; updateAvailable = !!registration?.waiting;
+          recordUpdate({lastStatus:'activation-not-confirmed'});
+          window.showToast?.('La instalación sigue pendiente. Guarda lo que estés haciendo, cierra todas las pestañas de Natura Vida y vuelve a abrir la app.', 'error');
         }, 7000);
         return;
       }
@@ -218,13 +222,6 @@
       window.showToast?.(error.message || 'No se pudo iniciar la actualización.', 'error');
     }
   }
-  async function clearOwnedCaches() {
-    if (!('caches' in window)) return [];
-    const keys = await caches.keys();
-    const owned = keys.filter(key => /^(nv-|natura-vida)/i.test(key));
-    await Promise.all(owned.map(key => caches.delete(key)));
-    return owned;
-  }
   async function repairAppInstallationV833() {
     if (updateBusy) return;
     if (!navigator.onLine) return window.showToast?.('Se necesita internet para reparar la instalación.', 'error');
@@ -232,13 +229,17 @@
     if (!accepted) return;
     updateBusy = true; updateRequested = true; emitUpdateState();
     try {
-      await protectSessionBeforeUpdate();
-      recordUpdate({ lastAttemptAt: Date.now(), lastStatus: 'repairing' });
-      await clearOwnedCaches();
-      registration = await navigator.serviceWorker.getRegistration('./') || await navigator.serviceWorker.register(`./service-worker.js?v=10.1.10&repair=${Date.now()}`, { updateViaCache: 'none' });
-      await registration.update().catch(() => {});
-      recordUpdate({ lastStatus: 'repair-complete' });
-      if (!safeReload('repair-complete')) { updateBusy = false; updateRequested = false; emitUpdateState(); }
+      if(!canReloadSafelyV840()) {updateBusy=false;updateRequested=false;emitUpdateState();return;}
+      const protectedSession=await protectSessionBeforeUpdate();
+      if(window.AppState?.session?.isAuthenticated&&!protectedSession?.ok) throw new Error('No se confirmó la protección de sesión.');
+      // No borrar la única copia instalada antes de disponer de una nueva.
+      registration = await navigator.serviceWorker.register(`./service-worker.js?repair=${Date.now()}`, { updateViaCache: 'none' });
+      await registration.update();
+      const waiting=registration.waiting||await waitForWaitingWorker(registration,12000);
+      if(!waiting) throw new Error('No se instaló una copia nueva. Se conserva la anterior.');
+      waiting.postMessage({type:'SKIP_WAITING'});
+      recordUpdate({lastStatus:'repair-activating'});
+      setTimeout(()=>{if(!controllerReloaded)safeReload('repair-complete');},7000);
     } catch (error) {
       updateBusy = false; updateRequested = false;
       recordUpdate({ lastStatus: 'repair-error', lastError: error.message || String(error) });

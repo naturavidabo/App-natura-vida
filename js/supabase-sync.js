@@ -571,6 +571,15 @@ function isOnlineConfigured() {
 let _cloudConnectionPendingTimer = null;
 let _cloudConnectionPending = null;
 const CLOUD_TRANSIENT_VISUAL_DELAY_MS = 650;
+let _realtimeConnectionGenerationV131 = 0;
+
+function markCloudConnectionAttemptV131(detail) {
+  // A routine verification is not a loss of the connection already confirmed.
+  // An existing error remains visible until a server response confirms recovery.
+  if (CloudConnection.state === 'online' || CloudConnection.state === 'error' ||
+      _cloudConnectionPending?.state === 'error') return;
+  setCloudConnectionState('connecting', detail);
+}
 
 function commitCloudConnectionStateV9(state, detail = '') {
   const nextDetail = detail || '';
@@ -644,6 +653,8 @@ function messageFromError(error, fallback = 'No se pudo completar la operación.
   if (/audit_log.*user_id|column ["']?user_id["']? of relation ["']?audit_log/i.test(raw)) {
     return 'La base de datos de ventas necesita la migración V7.2. La venta no fue registrada ni debe repetirse hasta aplicar el archivo SQL incluido.';
   }
+  if (/solo admite ventas pagadas al contado/i.test(raw)) return 'La base de datos todavía no acepta cobros parciales, a crédito o por QR. Falta aplicar la actualización V11 en Supabase. La venta no fue registrada.';
+  if (/could not choose the best candidate|PGRST203|is not unique/i.test(raw)) return 'La base de datos tiene dos versiones de una función de stock. Falta aplicar la actualización V11 en Supabase.';
   if (/invalid api key/i.test(raw)) return 'La Publishable key de Supabase no es válida o no pertenece a este proyecto.';
   if (/failed to fetch|networkerror|load failed|fetch failed/i.test(raw)) return 'Se perdió la conexión con Supabase. Se verificará si la operación alcanzó a guardarse antes de permitir reintentar.';
   if (/email not confirmed/i.test(raw)) return 'Confirma primero el mensaje enviado a tu Gmail.';
@@ -793,7 +804,7 @@ function installAuthObserverV801() {
 
     if (session?.user) rememberSessionPresenceV833(session.user, event);
     if (session && session.user && ['INITIAL_SESSION','SIGNED_IN','TOKEN_REFRESHED','USER_UPDATED'].includes(event)) {
-      setCloudConnectionState('connecting', event === 'TOKEN_REFRESHED' ? 'Sesión renovada' : 'Verificando perfil');
+      markCloudConnectionAttemptV131(event === 'TOKEN_REFRESHED' ? 'Sesión renovada' : 'Verificando perfil');
       setTimeout(() => {
         getOnlineSessionProfile().then(current => {
           if (current && current.user && current.profile && window.applyOnlineSession) {
@@ -897,7 +908,7 @@ async function waitForPasswordRecoverySession(timeoutMs = 7000) {
 
 async function updateCurrentUserPassword(newPassword) {
   try {
-    if (!newPassword || newPassword.length < 6) return { ok: false, message: 'La contraseña debe tener al menos 6 caracteres.' };
+    if (!newPassword || newPassword.length < 8) return { ok: false, message: 'La contraseña debe tener al menos 8 caracteres.' };
     const sb = await requireClient();
     const { error } = await sb.auth.updateUser({ password: newPassword });
     return error ? { ok: false, message: messageFromError(error) } : { ok: true, message: 'Contraseña actualizada correctamente.' };
@@ -1190,18 +1201,39 @@ async function queueRepresentativeStockDelta(productId, delta) {
 }
 
 async function updateRepresentativeInventoryRemote(productId, delta, preferences = {}, movementId = generateMovementId()) {
+  // V11: la función RPC "update_representative_inventory" no existe en la base. Se usa
+  // adjust_representative_stock (stock, con idempotencia) + upsert de precios propios (RLS: solo el dueño).
   try {
     const sb = await requireClient();
-    const { data, error } = await sb.rpc('update_representative_inventory', {
-      p_movement_id: movementId,
-      p_product_id: productId,
-      p_delta: Number(delta || 0),
-      p_additional_cost: Number(preferences.additionalCost || 0),
-      p_unit_price: Number(preferences.unitPrice || 0),
-      p_wholesale_price: Number(preferences.wholesalePrice || 0),
-      p_note: String(preferences.note || '')
-    });
-    return error ? { ok: false, message: messageFromError(error) } : { ok: true, stock: Number(data || 0), movementId };
+    const userId = AppState.session && AppState.session.onlineUserId;
+    if (!userId) return { ok: false, message: 'Sesión no válida. Vuelve a iniciar sesión.' };
+    const cleanDelta = Number(delta || 0);
+    let stock = null;
+    if (Number.isFinite(cleanDelta) && cleanDelta !== 0) {
+      const adjusted = await adjustRepresentativeStockRemote(productId, cleanDelta, movementId);
+      if (!adjusted.ok) return adjusted;
+      stock = adjusted.stock;
+    }
+    const { error: prefError } = await sb.from('representative_product_preferences').upsert({
+      representative_user_id: userId,
+      product_id: productId,
+      additional_cost: Number(preferences.additionalCost || 0),
+      unit_price: Number(preferences.unitPrice || 0),
+      wholesale_price: Number(preferences.wholesalePrice || 0),
+      note: String(preferences.note || ''),
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'representative_user_id,product_id' });
+    if (prefError) {
+      const aviso = stock !== null ? ' El stock sí se ajustó; vuelve a guardar para registrar los precios.' : '';
+      return { ok: false, message: messageFromError(prefError) + aviso };
+    }
+    if (stock === null) {
+      const { data, error } = await sb.from('representative_stock').select('stock')
+        .eq('representative_user_id', userId).eq('product_id', productId).maybeSingle();
+      if (error) return { ok: false, message: messageFromError(error) };
+      stock = Number((data && data.stock) || 0);
+    }
+    return { ok: true, stock: Number(stock), movementId };
   } catch (error) { return { ok: false, message: messageFromError(error) }; }
 }
 
@@ -1293,6 +1325,11 @@ async function syncCloudSaleByIdV9(saleId) {
     return true;
   }
   const mapped=mapSaleFromCloud(result.sale);
+  if(mapped.voided){
+    await DB.delete('sales',id,{silent:true});
+    AppState.sales=(AppState.sales||[]).filter(s=>String(s?.id)!==id);
+    return true;
+  }
   await DB.put('sales',mapped,{silent:true});
   const list=AppState.sales||[],index=list.findIndex(s=>String(s?.id)===id);
   if(index>=0)list[index]=mapped;else list.push(mapped);
@@ -1304,11 +1341,38 @@ async function syncCloudSalesToLocal() {
   const sb = await requireClient();
   const { data, error } = await sb.from('sales').select('id,seller_user_id,seller_name,client_name,client_phone,sale_type,total,seller_profit,stock_owner_user_id,stock_point_id,region_name,operation_city,payload,created_at,updated_at').order('created_at', { ascending: true });
   if (error) return { ok: false, message: messageFromError(error) };
-  const rows = (data || []).map(mapSaleFromCloud);
+  const rows = (data || []).map(mapSaleFromCloud).filter(sale => !sale.voided); // las ventas anuladas no cuentan en totales
   await DB.clear('sales');
   if (rows.length) await DB.bulkPut('sales', rows, { silent: true });
   AppState.sales = rows;
   return { ok: true, count: rows.length };
+}
+
+// V11: anula una venta en la base (devuelve el stock exacto y deja auditoría). No la borra.
+async function voidSaleRemote(saleId, reason) {
+  try {
+    const sb = await requireClient();
+    const { data, error } = await sb.rpc('void_sale_atomic', { p_sale_id: String(saleId || ''), p_reason: String(reason || '').trim() });
+    return error ? { ok: false, message: messageFromError(error) } : { ok: true, sale: data };
+  } catch (error) { return { ok: false, message: messageFromError(error) }; }
+}
+
+// V11: cambia lo cobrado de una venta ya hecha (el servidor calcula saldo y estado).
+async function adjustSalePaymentRemote(saleId, amountPaid, note) {
+  try {
+    const sb = await requireClient();
+    const { data, error } = await sb.rpc('adjust_sale_payment_atomic', { p_sale_id: String(saleId || ''), p_amount_paid: Number(amountPaid), p_note: String(note || '').trim() });
+    return error ? { ok: false, message: messageFromError(error) } : { ok: true, sale: data };
+  } catch (error) { return { ok: false, message: messageFromError(error) }; }
+}
+
+// V13.1.0: edita la MISMA venta (mismo id y recibo); el servidor devuelve y vuelve a descontar el stock.
+async function editSaleRemote(saleId, sale, items, reason, markEdited = true) {
+  try {
+    const sb = await requireClient();
+    const { data, error } = await sb.rpc('edit_sale_atomic', { p_sale_id: String(saleId || ''), p_sale: sale, p_items: items, p_reason: String(reason || ''), p_mark_edited: markEdited !== false });
+    return error ? { ok: false, message: messageFromError(error) } : { ok: true, sale: data };
+  } catch (error) { return { ok: false, message: messageFromError(error) }; }
 }
 
 async function findCloudSaleById(saleId) {
@@ -1321,6 +1385,9 @@ async function findCloudSaleById(saleId) {
 }
 
 async function insertCloudSale(sale) {
+  const sellerId = String(AppState.session?.onlineUserId || AppState.session?.userId || "");
+  const matches = row => !!sellerId && String(AppState.session?.onlineUserId || AppState.session?.userId || "") === sellerId && String(row?.seller_user_id || "") === sellerId && String(row?.id || "") === String(sale?.id || "");
+  if (!sellerId) return {ok:false,message:"Sesión no válida"};
   try {
     const sb = await requireClient();
     const items = (sale.items || []).map(item => ({
@@ -1343,7 +1410,7 @@ async function insertCloudSale(sale) {
       p_sale: enrichedSale,
       p_items: items
     });
-    if (!error) return { ok: true, sale: data };
+    if (!error) return matches(data) ? {ok:true,sale:data} : {ok:false,message:"No se pudo verificar el propietario de la venta"};
 
     // Una respuesta puede perderse después de que PostgreSQL confirmó la venta.
     // Antes de permitir un reintento se consulta el mismo ID, evitando duplicados.
@@ -1351,13 +1418,13 @@ async function insertCloudSale(sale) {
     if (uncertain && sale && sale.id && navigator.onLine) {
       await new Promise(resolve => setTimeout(resolve, 350));
       const check = await findCloudSaleById(sale.id);
-      if (check.ok && check.sale) return { ok: true, sale: check.sale, recovered: true };
+      if (check.ok && matches(check.sale)) return { ok: true, sale: check.sale, recovered: true };
     }
     return { ok: false, message: messageFromError(error) };
   } catch (error) {
     if (sale && sale.id && navigator.onLine) {
       const check = await findCloudSaleById(sale.id);
-      if (check.ok && check.sale) return { ok: true, sale: check.sale, recovered: true };
+      if (check.ok && matches(check.sale)) return { ok: true, sale: check.sale, recovered: true };
     }
     return { ok: false, message: messageFromError(error) };
   }
@@ -1526,17 +1593,6 @@ async function fetchCloudPurchaseOrders() {
   } catch (error) { return { ok: false, message: messageFromError(error) }; }
 }
 
-async function updateCloudPurchaseOrderStatus(orderId, status) {
-  try {
-    const sb = await requireClient();
-    const { data, error } = await sb.rpc('admin_set_order_status', {
-      p_order_id: orderId,
-      p_status: status
-    });
-    return error ? { ok: false, message: messageFromError(error) } : { ok: true, order: data };
-  } catch (error) { return { ok: false, message: messageFromError(error) }; }
-}
-
 function mapMessageToCloud(message) {
   const m = window.normalizeMessage ? normalizeMessage(message) : message;
   return {
@@ -1670,7 +1726,7 @@ async function runBackgroundSyncOnce(reason = 'automatic') {
     if (!navigator.onLine) return { ok: false, message: 'Sin internet.' };
     if (!requireAuth()) return { ok: false, message: 'No hay sesión activa.' };
     if (AppState.session.pendingApproval) return { ok: true, restricted: true };
-    setCloudConnectionState('connecting', reason);
+    markCloudConnectionAttemptV131(reason);
     // V9: el arranque crítico prioriza lo necesario para Inicio, Inventario y Ventas.
     // Producción puede descargar cientos de movimientos/lotes y no debe competir
     // con el primer render; se sincroniza al entrar a su módulo.
@@ -1716,8 +1772,9 @@ async function runBackgroundSyncOnce(reason = 'automatic') {
     setCloudConnectionState('online', 'Datos actualizados desde Supabase');
     // Evento específico de datos confirmados: Realtime conectado no significa
     // necesariamente inventario, clientes y ventas ya sincronizados.
+    window.NVCoreSyncEvidence = {userId: AppState.session?.userId, confirmedAt: Date.now()};
     window.dispatchEvent(new CustomEvent('nv:data-synced', {
-      detail: { reason, confirmedAt: Date.now() }
+      detail: { reason, confirmedAt: window.NVCoreSyncEvidence.confirmedAt }
     }));
     return { ok: true, results };
     } catch (error) {
@@ -1899,6 +1956,7 @@ async function refreshAfterEventNow(table, payload = null) {
     }
     else if (table === 'messages' && window.syncInboxFromCloud) {
       await syncInboxFromCloud();
+      window.notifyIncomingInboxV131?.(payload);
       if (window.refreshInboxBadge) refreshInboxBadge({ silent:true }).catch(()=>{});
       // V9: el evento confirma actividad, pero no repinta la cápsula de conexión.
       return;
@@ -1976,17 +2034,33 @@ async function refreshAfterEventNow(table, payload = null) {
 function scheduleRealtimeRestart(detail = 'Reconectando Realtime') {
   clearTimeout(_realtimeRestartTimer);
   if (!navigator.onLine || !requireAuth()) return;
-  setCloudConnectionState('connecting', detail);
+  markCloudConnectionAttemptV131(detail);
   _realtimeRestartTimer = setTimeout(() => {
     startRealtimeSubscriptions({ force: true });
     if (!AppState.session.pendingApproval) runBackgroundSyncOnce('reconexión').catch(() => {});
   }, 2500);
 }
 
-function stopRealtimeSubscriptions() {
+let _inboxRealtimeChannelV131=null, _inboxRealtimeUserV131='';
+function ensureInboxRealtimeV131(sb,userId){
+  if(_inboxRealtimeChannelV131&&_inboxRealtimeUserV131===userId)return;
+  if(_inboxRealtimeChannelV131)sb.removeChannel(_inboxRealtimeChannelV131).catch(()=>{});
+  _inboxRealtimeUserV131=userId;
+  _inboxRealtimeChannelV131=sb.channel('nv-inbox-'+userId)
+    .on('postgres_changes',{event:'*',schema:'public',table:'messages'}, payload=>{
+      if(_inboxRealtimeUserV131===userId) void refreshAfterEvent('messages',payload);
+    }).subscribe();
+}
+
+function stopRealtimeSubscriptions({keepInbox=false}={}) {
+  _realtimeConnectionGenerationV131++;
   clearTimeout(_realtimeRestartTimer);
   const sb = getSupabaseClient();
   if (sb && _realtimeChannel) sb.removeChannel(_realtimeChannel).catch(() => {});
+  if(!keepInbox){
+    if(sb&&_inboxRealtimeChannelV131)sb.removeChannel(_inboxRealtimeChannelV131).catch(()=>{});
+    _inboxRealtimeChannelV131=null;_inboxRealtimeUserV131='';
+  }
   _realtimeChannel = null;
   _realtimeChannelUserId = null;
 }
@@ -1997,13 +2071,15 @@ function startRealtimeSubscriptions(options = {}) {
   if (!sb || !requireAuth()) return false;
   const userId = AppState.session && AppState.session.onlineUserId;
   if (!userId) return false;
+  ensureInboxRealtimeV131(sb,userId);
   const force = options.force === true;
   if (!force && _realtimeChannel && _realtimeChannelUserId === userId) return true;
-  stopRealtimeSubscriptions();
-  setCloudConnectionState('connecting', 'Abriendo Realtime');
+  stopRealtimeSubscriptions({keepInbox:true});
+  markCloudConnectionAttemptV131('Abriendo Realtime');
+  const generation = _realtimeConnectionGenerationV131;
 
   let channel = sb.channel(`nv7-main-${userId}`);
-  ['products', 'representative_stock', 'representative_product_preferences', 'clients', 'sales', 'purchase_orders', 'messages', 'app_records', 'commercial_profiles', 'profile_change_requests', 'raw_materials', 'raw_material_movements', 'production_orders', 'production_batches', 'delivery_routes', 'route_stops', 'deliveries', 'geo_events', 'delivery_requests', 'representative_regional_profiles', 'regional_restock_requests', 'staff_members', 'staff_tasks', 'staff_attendance', 'labor_costs', 'staff_payments', 'business_roles', 'territory_prospects', 'territory_visits', 'territory_events', 'stock_points', 'stock_point_balances', 'stock_point_movements', 'seller_restock_requests'].forEach(table => {
+  ['products', 'representative_stock', 'representative_product_preferences', 'clients', 'sales', 'purchase_orders', 'app_records', 'commercial_profiles', 'profile_change_requests', 'raw_materials', 'raw_material_movements', 'production_orders', 'production_batches', 'delivery_routes', 'route_stops', 'deliveries', 'geo_events', 'delivery_requests', 'representative_regional_profiles', 'regional_restock_requests', 'staff_members', 'staff_tasks', 'staff_attendance', 'labor_costs', 'staff_payments', 'business_roles', 'territory_prospects', 'territory_visits', 'territory_events', 'stock_points', 'stock_point_balances', 'stock_point_movements', 'seller_restock_requests'].forEach(table => {
     channel = channel.on('postgres_changes', { event: '*', schema: 'public', table }, payload => refreshAfterEvent(table, payload));
   });
   channel = channel.on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async payload => {
@@ -2038,6 +2114,7 @@ function startRealtimeSubscriptions(options = {}) {
 
   _realtimeChannelUserId = userId;
   _realtimeChannel = channel.subscribe((status, error) => {
+    if (generation !== _realtimeConnectionGenerationV131) return;
     if (status === 'SUBSCRIBED') setCloudConnectionState('online', 'Realtime conectado');
     else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(status)) {
       setCloudConnectionState('error', messageFromError(error || status));
@@ -2143,6 +2220,9 @@ Object.assign(window, {
   syncGenericCloudStoreToLocalV9,
   syncCloudProductByIdV9,
   syncCloudSaleByIdV9,
+  voidSaleRemote,
+  adjustSalePaymentRemote,
+  editSaleRemote,
   pushLocalProductsToCloud,
   adjustRepresentativeStockRemote,
   queueRepresentativeStockDelta,
@@ -2161,7 +2241,6 @@ Object.assign(window, {
   markCloudMessageRead,
   insertCloudPurchaseOrder,
   fetchCloudPurchaseOrders,
-  updateCloudPurchaseOrderStatus,
   cloudAfterPut,
   cloudAfterDelete,
   runBackgroundSyncOnce,

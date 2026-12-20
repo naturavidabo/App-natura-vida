@@ -11,3 +11,7 @@ data/imports/**
 .env
 .env.*
 !.env.example
+
+.venv-ci/
+quality-results/
+technical-audit.json

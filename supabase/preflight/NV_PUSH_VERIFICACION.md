@@ -1,0 +1,7 @@
+# Avisos del teléfono, candidato 13.1
+
+- Aplicar el SQL de Push y la reserva de prueba al proyecto aislado. Para producción, capturar la configuración vigente, comprobar primero la tabla de mensajes y activar solo con un origen aprobado. No usar la configuración del proyecto de pruebas para clientes reales.
+- Configurar `nvpush_private.settings` con URL HTTPS exacta del despachador de ese proyecto y origen HTTPS exacto de esa app. Deshabilitar envíos poniendo `dispatch_url` en NULL si hace falta revertir. El permiso en el dispositivo es opcional y específico de ese navegador.
+- `nv-push` mantiene su propio control de acceso: verifica en el servidor el usuario de Supabase en las operaciones del navegador y un secreto aleatorio de Vault en el despachador. Nunca copiar claves privadas, tokens de dispositivo o secretos en el frontend o GitHub. El contenido del mensaje no se envía al servicio push.
+- El sistema operativo controla el volumen de las notificaciones del teléfono. Los tres tonos guardados en Buzón corresponden al audio de la app abierta.
+- Prueba manual requerida: en Chrome de Android, abrir la copia privada directamente, iniciar sesión, activar avisos en Buzón, pulsar Probar aviso del teléfono y bloquear el dispositivo. Tocar el aviso debe regresar al Buzón. Repetir con una segunda cuenta de pruebas autorizada, enviar desde la primera y confirmar que solo recibe la segunda. No enviar nada a usuarios reales para probar.

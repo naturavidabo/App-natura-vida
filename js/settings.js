@@ -21,7 +21,7 @@ function renderSettings() {
         <label>Logotipo</label>
         <label class="photopick small" id="logoPick">
           <input type="file" id="logoInput" accept="image/*">
-          <img id="logoPreview" src="${AppState.settings.logo || ''}" alt="" class="${AppState.settings.logo ? '' : 'hidden'}">
+          <img id="logoPreview" src="${escapeHtml(AppState.settings.logo || '')}" alt="" class="${AppState.settings.logo ? '' : 'hidden'}">
           <span id="logoPlaceholder" class="${AppState.settings.logo ? 'hidden' : ''}">
             <span class="ic">🏪</span><span>Tocar para subir logo</span>
           </span>

@@ -1,0 +1,9 @@
+# Safe defaults; channel endpoints are not enabled by this file.
+[functions.nv-agent]
+verify_jwt = true
+
+[functions.nv-ai-assistant]
+verify_jwt = true
+
+[functions.nv-read-assistant]
+verify_jwt = true

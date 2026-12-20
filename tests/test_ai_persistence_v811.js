@@ -20,7 +20,7 @@ const sandbox={
   },
   MutationObserver:function(){this.observe=()=>{}},
   window:{
-    innerHeight:800,scrollY:0,
+    innerHeight:800,scrollY:0,addEventListener:()=>{},
     AppState:{
       currentTab:'inicio',
       session:{userId:'admin-1',fullName:'Cristhian Espinoza'},
@@ -51,7 +51,7 @@ sandbox.window.requestAnimationFrame=sandbox.requestAnimationFrame;
 sandbox.window.MutationObserver=sandbox.MutationObserver;
 Object.assign(sandbox,sandbox.window);
 vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/v8-ai-assistant.js'),'utf8'),sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/ai-assistant.js'),'utf8'),sandbox);
 const api=sandbox.window.__nvAiV829;
 if(!api) throw new Error('API interna V8.2.11 no disponible');
 

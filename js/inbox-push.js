@@ -1,0 +1,123 @@
+/* Web Push is optional. Subscription and delivery are separate from inbox sounds. */
+(() => {
+  const who=()=>String(AppState.session?.onlineUserId||'');
+  const support=()=>window.isSecureContext&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+  const scope=new URL('./push/',location.href);
+  const ownerKey='nvpush_device_owner:'+scope.pathname;
+  let registration=null;
+  const storedOwner=()=>{try{return localStorage.getItem(ownerKey)||'';}catch(_){return '';}};
+  function saveOwner(value){try{if(value)localStorage.setItem(ownerKey,value);else localStorage.removeItem(ownerKey);}catch(_){}}
+  const readyWorker=async()=>{
+    if(!support())throw Error('Abre Natura Vida directamente en un navegador compatible, como Chrome en Android.');
+    if(!registration)registration=await navigator.serviceWorker.register(new URL('sw.js',scope),{scope:scope.pathname,updateViaCache:'none'});
+    for(let i=0;!registration.active&&i<30;i++)await new Promise(resolve=>setTimeout(resolve,100));
+    if(!registration.active)throw Error('No se pudo preparar la notificación en este navegador.');
+    return registration;
+  };
+  async function api(action,args={},timeout=8000){
+    const cfg=effectiveOnlineConfig();
+    const client=window.getSupabaseClient?.();
+    const session=(await client?.auth.getSession())?.data?.session;
+    if(!session?.access_token||!cfg?.supabaseUrl)throw Error('Vuelve a ingresar para activar o desactivar los avisos.');
+    const base=new URL(cfg.supabaseUrl);
+    if(base.protocol!=='https:')throw Error('La conexión de avisos no es segura.');
+    const res=await fetch(new URL('/functions/v1/nv-push',base),{
+      method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+      body:JSON.stringify({action,...args}),cache:'no-store',signal:AbortSignal.timeout(timeout)
+    });
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw Error(data.error==='test_wait_or_enable'?'Espera un minuto antes de volver a probar o activa los avisos.':data.error==='account_not_active'?'Tu cuenta todavía no está habilitada para estos avisos.':'No pudimos conectar los avisos con el servidor. Intenta de nuevo.');
+    return data;
+  }
+  function fromB64(value){
+    const base=value.replace(/-/g,'+').replace(/_/g,'/');
+    return Uint8Array.from(atob(base.padEnd(Math.ceil(base.length/4)*4,'=')),c=>c.charCodeAt(0));
+  }
+  async function currentSubscription(){
+    if(!support())return null;
+    const reg=registration||await navigator.serviceWorker.getRegistration(scope.href);
+    return reg?.scope===scope.href?reg.pushManager.getSubscription():null;
+  }
+  async function enable(){
+    if(!support())throw Error('Abre Natura Vida directamente en Chrome de Android para activar estos avisos.');
+    const user=who();if(!user)throw Error('Vuelve a ingresar primero.');
+    if(Notification.permission==='denied')throw Error('Chrome bloqueó los avisos. En los permisos del sitio, permite Notificaciones y vuelve a intentar.');
+    if(await Notification.requestPermission()!=='granted')throw Error('No se activaron los avisos. Puedes intentarlo de nuevo cuando quieras.');
+    const reg=await readyWorker(), {publicKey}=await api('key');
+    if(typeof publicKey!=='string')throw Error('El servidor de notificaciones aún no está listo.');
+    const key=fromB64(publicKey);
+    let sub=await reg.pushManager.getSubscription();
+    if(sub?.options?.applicationServerKey){
+      const old=new Uint8Array(sub.options.applicationServerKey);
+      if(old.length!==key.length||old.some((v,i)=>v!==key[i])){await sub.unsubscribe();sub=null;}
+    }
+    if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+    if(user!==who())throw Error('Cambió la sesión. Entra de nuevo para activar los avisos.');
+    await api('subscribe',{subscription:sub.toJSON()});
+    saveOwner(user);
+  }
+  async function disable({logout=false}={}){
+    const sub=await currentSubscription();
+    if(!sub){saveOwner('');return;}
+    if(logout&&storedOwner()!==who())return;
+    let error;
+    try{await api('unsubscribe',{endpoint:sub.endpoint},logout?2500:8000);}catch(e){error=e;}
+    try{await sub.unsubscribe();}catch(e){if(error)throw error;throw e;}
+    if(error&&!logout&&(await currentSubscription()))throw error;
+    saveOwner('');
+  }
+  function mount(root) {
+    const button=root.querySelector('#nvInboxPushToggle'),status=root.querySelector('#nvInboxPushStatus'),test=root.querySelector('#nvInboxPushTest');
+    if(!button||!status)return;
+    if(!support()){
+      button.disabled=true;
+      status.textContent='Para activar avisos, abre el enlace directamente en un navegador compatible, como Chrome de Android.';
+      return;
+    }
+    let active=false;
+    const refresh=async()=>{
+      const sub=await currentSubscription();
+      active=!!sub&&storedOwner()===who()&&Notification.permission==='granted';
+      button.textContent=active?'Desactivar avisos del teléfono':'Activar avisos del teléfono';
+      button.setAttribute('aria-pressed',String(active));
+      test?.classList.toggle('hidden',!active);
+      return active;
+    };
+    button.onclick=async()=>{
+      button.disabled=true;
+      try{
+        if(active)await disable();else await enable();
+        const on=await refresh();
+        status.textContent=on?'Activo en este dispositivo.':'Desactivado en este dispositivo.';
+      }catch(e){status.textContent=e?.message||'No se pudieron configurar los avisos.';}
+      finally{button.disabled=false;}
+    };
+    if(test)test.onclick=async()=>{
+      test.disabled=true;
+      try{
+        const sub=await currentSubscription();
+        if(!sub||!active)throw Error('Primero activa los avisos en este teléfono.');
+        await api('test',{endpoint:sub.endpoint});
+        status.textContent='Prueba solicitada. Bloquea el teléfono ahora. El aviso debería llegar en unos 10 segundos.';
+      }catch(e){status.textContent=e?.message||'No se pudo solicitar la prueba.';}
+      finally{test.disabled=false;}
+    };
+    refresh().catch(()=>{});
+    readyWorker().catch(()=>{});
+  }
+
+  let pending=new URL(location.href).searchParams.get('nv-open')==='inbox';
+  function openIfReady() {
+    if(!pending||!window.requireAuth?.()||AppState.session?.pendingApproval||!window.openInboxPanel)return;
+    pending=false;
+    const url=new URL(location.href);
+    if(url.searchParams.has('nv-open')){
+      url.searchParams.delete('nv-open');history.replaceState(history.state,'',url);
+    }
+    void window.openInboxPanel();
+  }
+  navigator.serviceWorker?.addEventListener('message',event=>{
+    if(event.data?.type==='nv:open-inbox'){pending=true;openIfReady();}
+  });
+  window.NVInboxPush={mount,openIfReady,disableForLogout:()=>disable({logout:true})};
+})();

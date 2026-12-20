@@ -2,14 +2,14 @@ from pathlib import Path
 import sys, json
 root=Path(sys.argv[1] if len(sys.argv)>1 else '.')
 index=(root/'index.html').read_text()
-js=(root/'js/v8-offline-continuity.js').read_text()
+js=(root/'js/offline-continuity.js').read_text()
 sw=(root/'service-worker.js').read_text()
 settings=(root/'js/settings.js').read_text()
 version=json.loads((root/'app-version.json').read_text())
 checks={
  'version 8.2.0':tuple(map(int, version.get('version','0.0.0').split('.'))) >= (10,1,8),
- 'module loaded':f'js/v8-offline-continuity.js?v={version["version"]}' in index,
- 'app shell cache':"APP_CACHE = 'nv-app-shell-v10-" in sw and 'APP_SHELL' in sw and 'OPTIONAL_APP_ASSETS' in sw,
+ 'module loaded':f'js/offline-continuity.js?v={version["version"]}' in index,
+ 'app shell cache':bool(__import__('re').search(r"APP_CACHE = 'nv-app-shell-v\d+-", sw)) and 'APP_SHELL' in sw and 'OPTIONAL_APP_ASSETS' in sw,
  'navigation fallback':"cache.match('./index.html'" in sw,
  'no offline queue':'No existe cola offline' in js and 'no se envía automáticamente' in js,
  'compact status capsule':'cloudStatusBadge' in js and 'nv807ConnectionCapsule' in js,

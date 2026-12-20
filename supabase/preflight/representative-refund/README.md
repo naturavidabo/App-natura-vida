@@ -1,0 +1,4 @@
+# Cancelación con devolución verificada
+Candidata para un clon aislado. Se instala después de representative-receipt/schema.sql y payment.sql. No se ejecuta en la web compartida ni en producción.
+La prueba inserta evidencia ficticia como operador exclusivo de la base. No hay importador bancario conectado, ni se aceptan referencias ingresadas por usuarios como evidencia. El importador futuro debe cotejar el reembolso liquidado contra la transacción original del proveedor/conciliación autorizada, normalizar referencia y moneda, y tener acceso de solo inserción a esta tabla. No debe llamar pagos ni liberar stock.
+El RPC administrativo devuelve solo la reserva registrada y retiene el recibo y el pago histórico. Requiere UI explícita y separación de estado de pago y devolución antes de un despliegue.

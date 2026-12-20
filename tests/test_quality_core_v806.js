@@ -13,7 +13,7 @@ const context = {
 };
 context.window = context;
 vm.createContext(context);
-vm.runInContext(fs.readFileSync('js/v8-quality-assurance.js','utf8'), context);
+vm.runInContext(fs.readFileSync('js/quality-assurance.js','utf8'), context);
 const qa=context.NV806QualityAssurance;
 if (!qa) throw new Error('No se expuso NV806QualityAssurance.');
 

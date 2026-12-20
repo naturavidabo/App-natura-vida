@@ -1,15 +1,15 @@
 from pathlib import Path
 import json
 root=Path(__file__).resolve().parents[1]
-js=(root/'js/v8-governance.js').read_text()
+js=(root/'js/governance.js').read_text()
 settings=(root/'js/settings.js').read_text()
 lazy=(root/'js/lazy-assets.js').read_text()
 app=(root/'js/app.js').read_text()
 index=(root/'index.html').read_text()
-css=(root/'css/v8.css').read_text()
+css=(root/'css/natura.css').read_text()
 version=json.loads((root/'app-version.json').read_text())
 checks={
-'governance deferred':f'js/v8-governance.js?v={version["version"]}' not in index and 'ensureGovernanceModuleV9' in lazy and 'ensureGovernanceModuleV9' in settings,
+'governance deferred':f'js/governance.js?v={version["version"]}' not in index and 'ensureGovernanceModuleV9' in lazy and 'ensureGovernanceModuleV9' in settings,
 'duplicate detection':'findClientDuplicates' in js,
 'inventory checks':'inventoryIssues' in js,
 'system health':'systemHealth' in js,

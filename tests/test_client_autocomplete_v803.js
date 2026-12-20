@@ -6,7 +6,7 @@ const context = {
   window: {},
   AppState: {
     clients: [
-      { id: '1', name: 'Dra Alejandra Biomujer', phone: '77699037', city: 'Santa Cruz', customerType: 'wholesale' },
+      { id: '1', name: 'Dra Alejandra Ejemplo', phone: '70000001', city: 'Santa Cruz', customerType: 'wholesale' },
       { id: '2', name: 'Comercial María', phone: '71234567', city: 'Warnes', customerType: 'wholesale' },
       { id: '3', name: 'Juan Pérez', phone: '70000000', city: 'Montero', customerType: 'unit' }
     ],
@@ -33,7 +33,7 @@ vm.runInContext(fs.readFileSync('js/clients.js', 'utf8'), context);
 
 const similar = context.clientSuggestionsV802('Alejan').map(row => row.client.id);
 const unrelated = context.clientSuggestionsV802('xyz').map(row => row.client.id);
-const punctuationVariant = context.findLikelyDuplicateClientV802('Dra. Alejandra Biomujer', '');
+const punctuationVariant = context.findLikelyDuplicateClientV802('Dra. Alejandra Ejemplo', '');
 const phoneMatch = context.findLikelyDuplicateClientV802('Nombre diferente', '71234567');
 
 if (JSON.stringify(similar) !== '["1"]') throw new Error(`Sugerencia por similitud incorrecta: ${JSON.stringify(similar)}`);

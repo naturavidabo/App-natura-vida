@@ -2,55 +2,6 @@
 
 let _clientSearch = '';
 
-function renderClients() {
-  $('#fabAdd').classList.remove('hidden');
-  $('#fabAdd').onclick = () => openClientForm(null);
-  const main = $('#mainArea');
-
-  let html = `
-    <div class="toolrow">
-      <input type="text" id="searchInput" placeholder="Buscar cliente..." value="${escapeHtml(_clientSearch)}">
-    </div>
-  `;
-
-  const filtered = AppState.clients;
-
-  if (filtered.length === 0) {
-    html += `
-      <div class="empty">
-        <span class="ic">👤</span>
-        <h3>${AppState.clients.length === 0 ? 'Aún no hay clientes' : 'Sin resultados'}</h3>
-        <p>${AppState.clients.length === 0 ? 'Se agregan automáticamente al registrar una venta, o créalos aquí.' : 'Intenta con otro término.'}</p>
-      </div>`;
-  } else {
-    filtered.slice().reverse().forEach(c => {
-      const group = AppState.priceGroups.find(g => g.id === c.priceGroupId);
-      const purchases = AppState.sales.filter(s => s.clientId === c.id);
-      html += `
-      <div class="card" data-id="${c.id}">
-        <div style="padding:13px;">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-            <div class="name">${escapeHtml(c.name)}</div>
-            ${group ? `<span class="pill" style="background:${group.color}22; color:${group.color};">${escapeHtml(group.name)}</span>` : ''}
-          </div>
-          <div class="costline" style="margin-top:6px;">📞 ${escapeHtml(c.phone || 'sin teléfono')}</div>
-          <div class="costline">🛒 ${purchases.length} compra(s) registrada(s)</div>
-        </div>
-        <div class="cardactions">
-          <button class="histClientBtn" data-id="${c.id}">📜 Historial</button>
-          <button class="editClientBtn" data-id="${c.id}">✏️ Editar</button>
-          <button class="danger delClientBtn" data-id="${c.id}">🗑️</button>
-        </div>
-      </div>`;
-    });
-  }
-
-  main.innerHTML = html;
-  bindStableSearch('#searchInput', '#mainArea .card', value => { _clientSearch = value; });
-  $all('.editClientBtn').forEach(b => b.addEventListener('click', () => openClientForm(b.dataset.id)));
-  $all('.delClientBtn').forEach(b => b.addEventListener('click', () => confirmDeleteClient(b.dataset.id)));
-  $all('.histClientBtn').forEach(b => b.addEventListener('click', () => openClientHistory(b.dataset.id)));
-}
 
 async function confirmDeleteClient(id) {
   const c = AppState.clients.find(x => x.id === id);
@@ -106,99 +57,8 @@ function openClientHistory(id) {
   });
 }
 
-function openClientForm(id, prefill) {
-  const c = id ? AppState.clients.find(x => x.id === id) : null;
-  const pf = prefill || {};
-
-  const html = `
-    <h2>${c ? 'Editar cliente' : 'Nuevo cliente'} <span class="x" id="closeSheet">✕</span></h2>
-
-    <div class="field">
-      <label>Nombre completo</label>
-      <input type="text" id="f_cname" placeholder="Ej: María Pérez" value="${c ? escapeHtml(c.name) : escapeHtml(pf.name || '')}">
-    </div>
-    <div class="field">
-      <label>Número de teléfono</label>
-      <input type="tel" inputmode="tel" id="f_cphone" placeholder="Ej: 71234567" value="${c ? escapeHtml(c.phone || '') : escapeHtml(pf.phone || '')}">
-    </div>
-    ${((window.isReseller && isReseller()) || AppState.settings.priceGroupsEnabled) ? `
-    <div class="field">
-      <label>Grupo de precio asignado</label>
-      <select id="f_cgroup">
-        <option value="">Sin grupo (precio de abastecimiento)</option>
-        ${AppState.priceGroups.map(g => `<option value="${g.id}" ${c && c.priceGroupId === g.id ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
-      </select>
-    </div>` : ''}
-
-    <div class="actions">
-      <button class="btn outline block" id="cancelForm">Cancelar</button>
-      <button class="btn block" id="saveForm">${c ? 'Guardar cambios' : 'Crear cliente'}</button>
-    </div>
-  `;
-
-  return openSheet(html, (overlay, close) => {
-    $('#closeSheet', overlay).addEventListener('click', close);
-    $('#cancelForm', overlay).addEventListener('click', close);
-
-    $('#saveForm', overlay).addEventListener('click', async () => {
-      const name = $('#f_cname', overlay).value.trim();
-      if (!name) { showToast('⚠️ Ponle un nombre al cliente', 'error'); return; }
-      const groupSel = $('#f_cgroup', overlay);
-
-      const data = {
-        id: c ? c.id : uid('cli'),
-        name,
-        phone: $('#f_cphone', overlay).value.trim(),
-        priceGroupId: groupSel ? groupSel.value : '',
-        createdAt: c ? c.createdAt : Date.now()
-      };
-      const saveBtn = $('#saveForm', overlay);
-      saveBtn.disabled = true;
-      saveBtn.textContent = 'Guardando en Supabase…';
-      try {
-        await DB.put('clients', data);
-        if (c) {
-          const idx = AppState.clients.findIndex(x => x.id === c.id);
-          AppState.clients[idx] = data;
-        } else {
-          AppState.clients.push(data);
-        }
-        AppState.lastClient = data;
-        close();
-        if (window._afterClientSaved) { window._afterClientSaved(data); window._afterClientSaved = null; }
-        if (AppState.currentTab === 'clientes') renderClients();
-        showToast(c ? 'Cliente actualizado en Supabase' : 'Cliente creado en Supabase');
-      } catch (err) {
-        saveBtn.disabled = false;
-        saveBtn.textContent = c ? 'Guardar cambios' : 'Crear cliente';
-        showToast(err.message || 'No se pudo guardar el cliente.', 'error');
-      }
-    });
-  });
-}
 
 /* Busca o crea un cliente rápido desde el flujo de venta, sin salir de la pantalla. */
-async function findOrCreateClientQuick(name, phone) {
-  name = (name || '').trim();
-  if (!name) return null;
-  let existing = AppState.clients.find(c => normalizeSearch(c.name) === normalizeSearch(name));
-  if (existing) {
-    if (phone && phone.trim() && existing.phone !== phone.trim()) {
-      const updated = Object.assign({}, existing, { phone: phone.trim() });
-      await DB.put('clients', updated);
-      const idx = AppState.clients.findIndex(c => c.id === existing.id);
-      if (idx >= 0) AppState.clients[idx] = updated;
-      existing = updated;
-    }
-    AppState.lastClient = existing;
-    return existing;
-  }
-  const data = { id: uid('cli'), name, phone: (phone || '').trim(), priceGroupId: '', createdAt: Date.now() };
-  await DB.put('clients', data);
-  AppState.clients.push(data);
-  AppState.lastClient = data;
-  return data;
-}
 
 
 window.renderClients = renderClients;
@@ -215,25 +75,42 @@ function normalizePhoneV723(value) {
   if (d.startsWith('0') && d.length > 8) d = d.replace(/^0+/, '');
   return d.slice(-8);
 }
-function whatsappUrlV723(phone, message = '') {
-  const d = normalizePhoneV723(phone);
-  if (!d || d.length < 7) return '';
-  const text = message ? `&text=${encodeURIComponent(message)}` : '';
-  return `https://api.whatsapp.com/send?phone=591${d}${text}`;
+function whatsappInternationalPhoneV131(value) {
+  const raw = String(value || '').trim(), digits = onlyDigitsV723(raw);
+  if (/^00/.test(raw)) return /^00[1-9]\d{7,14}$/.test(digits) ? digits.slice(2) : '';
+  if (/^\+/.test(raw) || /^591\d{7,8}$/.test(digits)) return /^[1-9]\d{7,14}$/.test(digits) ? digits : '';
+  return /^[1-9]\d{6,7}$/.test(digits) ? '591' + digits : '';
 }
-function whatsappIntentV725(phone, message = '') {
-  const d = normalizePhoneV723(phone);
-  if (!d || d.length < 7) return '';
-  const text = message ? `&text=${encodeURIComponent(message)}` : '';
-  return `intent://send?phone=591${d}${text}#Intent;scheme=whatsapp;package=com.whatsapp;end`;
+function whatsappUrlV723(phone, message = '') {
+  const d = whatsappInternationalPhoneV131(phone);
+  return d ? `https://wa.me/${d}${message ? '?text=' + encodeURIComponent(message) : ''}` : '';
+}
+function whatsappIntentV725(phone, message = '', business = false) {
+  const d = whatsappInternationalPhoneV131(phone);
+  if (!d) return '';
+  const pkg = business ? 'com.whatsapp.w4b' : 'com.whatsapp';
+  const fallback = encodeURIComponent(`https://play.google.com/store/apps/details?id=${pkg}`);
+  return `intent://send?phone=${d}${message ? '&text=' + encodeURIComponent(message) : ''}#Intent;scheme=whatsapp;package=${pkg};S.browser_fallback_url=${fallback};end`;
 }
 function openWhatsAppV723(phone, name = '') {
   const msg = name ? `Hola ${name}, le escribo de Natura Vida Bolivia.` : 'Hola, le escribo de Natura Vida Bolivia.';
   const url = whatsappUrlV723(phone, msg);
-  if (!url) return showToast('Este cliente no tiene un WhatsApp válido.', 'error');
-  const intent = whatsappIntentV725(phone, msg);
-  try { window.location.href = intent; setTimeout(() => window.open(url, '_blank', 'noopener'), 900); }
-  catch (_) { window.open(url, '_blank', 'noopener'); }
+  if (!url) return showToast('Ingresa un número válido para abrir WhatsApp.', 'error');
+  if (document.querySelector('#nvWhatsAppChoiceV131')) return;
+  const android = /Android/i.test(navigator.userAgent);
+  const dialog = document.createElement('dialog'), origin=document.activeElement;
+  dialog.id='nvWhatsAppChoiceV131';
+  dialog.className='nvWhatsAppChoiceV131';
+  dialog.setAttribute('aria-labelledby','nvWhatsAppTitleV131');
+  dialog.innerHTML=`<div class="nvWhatsAppHeadV131"><h2 id="nvWhatsAppTitleV131">Abrir conversación</h2><button type="button" aria-label="Cerrar">✕</button></div>
+    ${android?`<a href="${escapeHtml(whatsappIntentV725(phone,msg))}">${whatsappButtonLabelV725()} WhatsApp</a>
+    <a href="${escapeHtml(whatsappIntentV725(phone,msg,true))}">${whatsappButtonLabelV725()} WhatsApp Business</a>`:''}
+    <a class="nvWhatsAppWebV131" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Continuar en el navegador</a>`;
+  dialog.addEventListener('close',()=>{dialog.remove();if(origin?.isConnected)origin.focus();},{once:true});
+  dialog.querySelector('button').addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('click', e=>{if(e.target===dialog)dialog.close();});
+  document.body.append(dialog);
+  dialog.showModal();
 }
 function whatsappButtonLabelV725(){ return '<svg class="waSvgV730" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3a12.7 12.7 0 0 0-11 19l-1.7 6.2 6.4-1.7A12.8 12.8 0 1 0 16 3Zm0 23.2c-2.1 0-4.1-.6-5.8-1.6l-.4-.2-3.8 1 1-3.7-.3-.4a10.5 10.5 0 1 1 9.3 4.9Zm5.8-7.9c-.3-.2-1.9-.9-2.2-1s-.5-.2-.8.2-.8 1-1 1.2-.4.2-.7.1a8.5 8.5 0 0 1-2.5-1.6 9.4 9.4 0 0 1-1.7-2.1c-.2-.3 0-.5.1-.7l.5-.6.3-.6c.1-.2 0-.5 0-.7s-.8-2-1.1-2.7c-.3-.7-.6-.6-.8-.6h-.7c-.2 0-.6.1-.9.4-.3.3-1.2 1.2-1.2 2.9s1.2 3.3 1.4 3.5c.2.2 2.4 3.7 5.8 5.2.8.3 1.4.5 1.9.7.8.3 1.6.2 2.2.1.7-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.4-.3-.7-.5Z"/></svg>'; }
 function customerTypeForSaleV723(saleType) {
@@ -243,6 +120,9 @@ function customerTypeForSaleV723(saleType) {
 }
 function customerTypeLabelV723(type) {
   return ({ unit: 'Unitario', wholesale: 'Mayorista', mixed: 'Mixto', unclassified: 'Sin clasificar' })[type || 'unclassified'] || 'Sin clasificar';
+}
+function clientWholesaleMarkV131(client){
+  return client.customerType==='wholesale'?'<em class="nv131ClientWholesaleMark" title="Mayorista" role="img" aria-label="Mayorista">M</em>':'';
 }
 function customerTypeClassV723(type) {
   return ({ unit: 'unit', wholesale: 'wholesale', mixed: 'mixed', unclassified: 'unclassified' })[type || 'unclassified'] || 'unclassified';
@@ -259,9 +139,17 @@ function clientSearchTextV723(client) {
 function clientSalesV723(clientOrId) {
   const id = typeof clientOrId === 'string' ? clientOrId : clientOrId && clientOrId.id;
   const c = typeof clientOrId === 'object' ? clientOrId : AppState.clients.find(x => x.id === id);
-  const phone = c ? normalizePhoneV723(c.phone) : '';
   const name = c ? normalizeSearch(c.name) : '';
-  return (AppState.sales || []).filter(s => (id && s.clientId === id) || (phone && normalizePhoneV723(s.clientPhone) === phone) || (name && normalizeSearch(s.clientName) === name));
+  if(!id)return [];
+  const sameName=(AppState.clients||[]).filter(x=>name&&normalizeSearch(x.name)===name);
+  return (AppState.sales || []).filter(s => {
+    const linked=String(s.clientId??s.client_id??'').trim();
+    if(linked)return linked===String(id);
+    if(!name||normalizeSearch(s.clientName)!==name)return false;
+    const salePhone=normalizePhoneV723(s.clientPhone||'');
+    const candidates=salePhone?sameName.filter(x=>normalizePhoneV723(x.phone||'')===salePhone):sameName;
+    return candidates.length===1&&String(candidates[0].id)===String(id);
+  });
 }
 function commercialStatusV723(client) {
   const sales = clientSalesV723(client).filter(s => !s.deletedAt);
@@ -307,6 +195,116 @@ function buildClientRecordV723(base = {}, data = {}) {
   });
 }
 
+function clientPinPointV131(lat,lng) {
+  if(lat==null||lng==null||String(lat).trim()===''||String(lng).trim()==='')return null;
+  const latitude=Number(lat),longitude=Number(lng);
+  return Number.isFinite(latitude)&&Number.isFinite(longitude)&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180
+    ? {latitude:Number(latitude.toFixed(6)),longitude:Number(longitude.toFixed(6))} : null;
+}
+
+function clientKnownAddressV131(client={}) {
+  return [client?.address,client?.locationLabel,client?.location]
+    .map(value=>String(value??'').trim())
+    .find(text=>text&&!/^(?:gps(?: capturado| registrado)?|ubicaci[oó]n capturada|punto de mapa|coordenadas)\s*[:·-]\s*[+-]?\d|^[+-]?\d{1,3}(?:\.\d+)?\s*[,;]\s*[+-]?\d{1,3}(?:\.\d+)?\s*$/i.test(text))||'';
+}
+window.clientKnownAddressV131=clientKnownAddressV131;
+
+function openCustomerPinV131({client=null,name='',phone='',onSaved}={}) {
+  const customer=String(client?.name||name||'').trim();
+  if(!customer)return showToast('Escribe primero el nombre del cliente.','error');
+  const originalPoint=clientPinPointV131(client?.latitude,client?.longitude);
+  let point=originalPoint,map=null,marker=null,busy=false,record=null;
+  const action=client?'Guardar ubicación':'Crear ficha y guardar ubicación';
+  openSheet(`<h2>Ubicación del cliente <button type="button" class="x" id="nvPinClose" aria-label="Cerrar">×</button></h2>
+    <p><strong>${escapeHtml(customer)}</strong> · Opcional</p>
+    <div class="actions"><button type="button" class="btn outline" id="nvPinGps">Usar mi GPS</button><button type="button" class="btn outline" id="nvPinMapToggle">Abrir mapa</button></div>
+    <div class="hidden" id="nvPinMap" aria-label="Mapa para elegir la ubicación" style="height:245px;margin-top:8px;border-radius:12px;z-index:0"></div>
+    <div class="field"><label for="nvPinLabel">Dirección o referencia (opcional)</label><input id="nvPinLabel" maxlength="240" value="${escapeHtml(clientKnownAddressV131(client))}" placeholder="Calle, zona o referencia" aria-describedby="nvPinAddressHelp"><small id="nvPinAddressHelp">El GPS guarda el punto. Escribe la calle, zona o referencia que puedas confirmar en el mapa.</small><small id="nvPinStreetStatus" class="muted" role="status"></small></div>
+    <div id="nvPinPoint" class="muted" aria-live="polite"></div><p id="nvPinStatus" class="muted" role="status"></p>
+    <button class="btn block" id="nvPinSave" type="button">${action}</button>`,(root,close)=>{
+    const find=id=>root.querySelector('#'+id),status=find('nvPinStatus'),save=find('nvPinSave'),label=find('nvPinLabel'),mapBox=find('nvPinMap');
+    const streetStatus=find('nvPinStreetStatus');
+    let lookupId=0,suggestion='',typed=false;
+    label.addEventListener('input',()=>{typed=true;suggestion='';lookupId++;streetStatus.textContent='';});
+    function suggestReference(){
+      const request=++lookupId;
+      if(!point||busy||typed||label.value.trim()||typeof window.nvSuggestPinReferenceV131!=='function')return;
+      streetStatus.textContent='Buscando una referencia cercana…';
+      const {latitude,longitude}=point;
+      window.nvSuggestPinReferenceV131(latitude,longitude).then(found=>{
+        if(!root.isConnected||busy||lookupId!==request||typed||label.value.trim())return;
+        if(!found){streetStatus.textContent='No encontré una referencia confirmable para este punto.';return;}
+        suggestion=found.label.slice(0,240);label.value=suggestion;
+        streetStatus.textContent='Sugerencia aproximada de OpenStreetMap. Revísala antes de guardar.';
+      }).catch(()=>{
+        if(root.isConnected&&!busy&&lookupId===request)streetStatus.textContent='No pude consultar las referencias. Puedes escribirla a mano.';
+      });
+    }
+    const finish=()=>{lookupId++;map?.remove();close();};
+    find('nvPinClose').onclick=()=>{if(!busy)finish();};
+    root.addEventListener('click',event=>{if(event.target===root)map?.remove();});
+    function update(next,center=false) {
+      const previous=point;
+      point=clientPinPointV131(next?.latitude,next?.longitude);
+      if(previous?.latitude!==point?.latitude||previous?.longitude!==point?.longitude){
+        if(suggestion&&label.value===suggestion){label.value='';suggestion='';}
+        streetStatus.textContent='';
+      }
+      find('nvPinPoint').textContent=point?`${point.latitude.toFixed(6)}, ${point.longitude.toFixed(6)}`:'Sin punto seleccionado.';
+      save.disabled=!point||busy;
+      if(map&&point){
+        const pair=[point.latitude,point.longitude];
+        if(!marker){
+          marker=window.L.marker(pair,{draggable:true}).addTo(map);
+          marker.on('dragend',()=>{const p=marker.getLatLng();update({latitude:p.lat,longitude:p.lng});});
+        }else marker.setLatLng(pair);
+        if(center)map.setView(pair,17);
+      }
+      suggestReference();
+    }
+    update(point);
+    find('nvPinGps').onclick=()=>{
+      const button=find('nvPinGps');
+      if(!navigator.geolocation){status.textContent='GPS no disponible. Puedes marcar un punto en el mapa.';return;}
+      button.disabled=true;status.textContent='Buscando tu ubicación…';
+      navigator.geolocation.getCurrentPosition(result=>{
+        if(!root.isConnected)return;button.disabled=false;
+        const p=clientPinPointV131(result.coords.latitude,result.coords.longitude);
+        if(!p){status.textContent='El GPS no devolvió un punto válido.';return;}
+        update(p,true);status.textContent=`Ubicación detectada (precisión aproximada: ${Math.round(result.coords.accuracy)} m). Revisa antes de guardar.`;
+      },error=>{
+        if(!root.isConnected)return;button.disabled=false;
+        status.textContent=error.code===1?'No se concedió permiso de ubicación. Puedes marcar el punto manualmente.':'No se encontró tu ubicación. Puedes marcar el punto manualmente.';
+      },{enableHighAccuracy:true,timeout:12000,maximumAge:0});
+    };
+    find('nvPinMapToggle').onclick=async()=>{
+      const button=find('nvPinMapToggle');button.disabled=true;
+      try{
+        if(!window.L)await window.ensureLeafletV9?.();
+        if(!root.isConnected||map)return;
+        if(!window.L)throw Error('Mapa no cargado');
+        mapBox.classList.remove('hidden');
+        map=window.L.map(mapBox).setView(point?[point.latitude,point.longitude]:[-17.7833,-63.1821],point?17:12);
+        window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+        map.on('click',e=>update({latitude:e.latlng.lat,longitude:e.latlng.lng}));
+        update(point);status.textContent='Toca el mapa o mueve el pin para corregir el punto.';
+      }catch{status.textContent='No se pudo cargar el mapa. Puedes usar el GPS sin abrirlo.';button.disabled=false;}
+    };
+    save.onclick=async()=>{
+      if(!point||busy)return;
+      busy=true;save.disabled=true;
+      try{
+        const address=label.value.trim().slice(0,240);
+        record=buildClientRecordV723(record||client||{},{...point,address,locationLabel:address,...(!client?{name:customer,phone,customerType:'wholesale'}:{})});
+        const saved=await saveClientV723(record);
+        finish();showToast('Ubicación guardada en la ficha del cliente.');onSaved?.(saved);
+      }catch{status.textContent='No se pudo guardar. Reintenta sin cerrar la ficha.';}
+      finally{busy=false;save.disabled=false;}
+    };
+  });
+}
+window.openCustomerPinV131=openCustomerPinV131;
+
 async function saveClientV723(record) {
   await DB.put('clients', record);
   const idx = AppState.clients.findIndex(c => c.id === record.id);
@@ -318,13 +316,13 @@ function clientCardHtmlV723(c) {
   const purchases = clientSalesV723(c);
   const status = commercialStatusV723(c);
   const type = c.customerType || 'unclassified';
-  const photo = c.storePhoto ? `<img src="${c.storePhoto}" loading="lazy" decoding="async" alt="">` : `<span>${type === 'wholesale' ? '🏪' : '👤'}</span>`;
+  const photo = c.storePhoto ? `<img src="${escapeHtml(c.storePhoto)}" loading="lazy" decoding="async" alt="">` : `<span>${type === 'wholesale' ? '🏪' : '👤'}</span>`;
   return `<div class="card clientCardV723" data-id="${c.id}" data-search="${escapeHtml([c.name,c.phone,c.businessName,c.city,c.address].filter(Boolean).join(' '))}">
     <div class="clientPhotoV723">${photo}</div>
     <div class="clientMainV723">
-      <div class="clientTopV723"><div class="name">${escapeHtml(c.name || 'Sin nombre')}</div><span class="typePillV723 ${customerTypeClassV723(type)}">${customerTypeLabelV723(type)}</span></div>
+      <div class="clientTopV723"><div class="name">${escapeHtml(c.name || 'Sin nombre')}${clientWholesaleMarkV131(c)}</div><span class="typePillV723 ${customerTypeClassV723(type)}">${customerTypeLabelV723(type)}</span></div>
       ${c.businessName && c.businessName !== c.name ? `<div class="costline">🏪 ${escapeHtml(c.businessName)}</div>` : ''}
-      <div class="costline">📞 ${escapeHtml(c.phone || 'sin teléfono')} ${c.phone ? `<button class="waMiniV723 waIconOnlyV725" data-wa="${c.id}" title="Abrir WhatsApp normal">${whatsappButtonLabelV725()}</button>` : ''}</div>
+      <div class="costline">📞 ${escapeHtml(c.phone || 'sin teléfono')} ${c.phone ? `<button class="waMiniV723 waIconOnlyV725" data-wa="${c.id}" title="Abrir WhatsApp" aria-label="Abrir WhatsApp" aria-haspopup="dialog">${whatsappButtonLabelV725()}</button>` : ''}</div>
       <div class="costline">🛒 ${purchases.length} compra(s) · <span class="trust ${status.cls}">${status.label}</span>${(c.priceGroupId || Number(c.customDiscountPercent||0)>0) ? ` · <span class="priceBadge group" title="${escapeHtml(window.clientBenefitLabelV730 ? clientBenefitLabelV730(c) : 'Beneficio comercial')}">Beneficio</span>` : ''}</div>
       ${c.city || c.address ? `<div class="costline">📍 ${escapeHtml([c.city, c.address].filter(Boolean).join(' · '))}</div>` : ''}
     </div>
@@ -333,6 +331,7 @@ function clientCardHtmlV723(c) {
       <button class="histClientBtn" data-id="${c.id}">📜 Historial</button>
       <button class="quoteClientBtnV725" data-id="${c.id}">💬 Precios</button>
       <button class="benefitClientBtnV725" data-id="${c.id}">🎁 Beneficio</button>
+      ${['wholesale','mixed'].includes(c.customerType) ? `<button type="button" class="nvPinClientCard" data-id="${escapeHtml(c.id)}" aria-label="Ubicación del cliente" title="Ubicación del cliente">📍</button>` : ''}
       <button class="editClientBtn" data-id="${c.id}">✏️ Editar</button>
       <button class="danger delClientBtn" data-id="${c.id}">🗑️</button>
     </div>
@@ -351,6 +350,7 @@ function renderClients() {
   `;
   bindStableSearch('#searchInput', '#mainArea .clientCardV723', value => { _clientSearch = value; });
   $('#cleanClientsV723')?.addEventListener('click', openClientCleanupV723);
+  $all('.nvPinClientCard').forEach(b=>b.addEventListener('click',()=>{const c=AppState.clients.find(x=>x.id===b.dataset.id);if(c)openCustomerPinV131({client:c});}));
   $all('.editClientBtn').forEach(b => b.addEventListener('click', () => openClientForm(b.dataset.id)));
   $all('.delClientBtn').forEach(b => b.addEventListener('click', () => confirmDeleteClient(b.dataset.id)));
   $all('.histClientBtn').forEach(b => b.addEventListener('click', () => openClientHistory(b.dataset.id)));
@@ -387,6 +387,7 @@ function patchClientsRealtimeV9(context = {}) {
   }
   // Conecta sólo los botones de la tarjeta nueva,
   // sin reconstruir el listado ni perder scroll/búsqueda.
+  card.querySelector('.nvPinClientCard')?.addEventListener('click',()=>{const c=AppState.clients.find(x=>String(x.id)===id);if(c)openCustomerPinV131({client:c});});
   card.querySelector('.editClientBtn')?.addEventListener('click', () => openClientForm(id));
   card.querySelector('.delClientBtn')?.addEventListener('click', () => confirmDeleteClient(id));
   card.querySelector('.histClientBtn')?.addEventListener('click', () => openClientHistory(id));
@@ -510,7 +511,7 @@ function bindClientAutocompleteV802(options = {}) {
   };
   const rowHtml = ({ client, score }) => `<article class="clientSuggestionRowV824" data-id="${client.id}">
       <span class="clientSuggestionAvatarV802">${escapeHtml(String(client.name || client.businessName || 'C').trim().charAt(0).toUpperCase())}</span>
-      <span class="clientSuggestionTextV824"><strong>${escapeHtml(client.businessName || client.name || 'Cliente')}</strong><small>${escapeHtml([client.phone || 'sin teléfono', client.city || client.address || customerTypeLabelV723(client.customerType)].filter(Boolean).join(' · '))}</small></span>
+      <span class="clientSuggestionTextV824"><strong>${escapeHtml(client.businessName || client.name || 'Cliente')}${clientWholesaleMarkV131(client)}</strong><small>${escapeHtml([client.phone || 'sin teléfono', client.city || client.address || customerTypeLabelV723(client.customerType)].filter(Boolean).join(' · '))}</small></span>
       <span class="clientSuggestionMatchV824">${score >= 100 ? 'Exacto' : score >= 90 ? 'Muy similar' : 'Posible'}</span>
       <button type="button" class="clientSuggestionUseV824" data-use-id="${client.id}">Usar</button>
     </article>`;
@@ -568,8 +569,8 @@ function openClientForm(id, prefill = {}) {
   let photoData = current.storePhoto || '';
   const html = `
     <h2>${c ? 'Editar cliente' : 'Nuevo cliente'} <span class="x" id="closeSheet">✕</span></h2>
-    <div class="field"><label>${current.customerType === 'wholesale' ? 'Nombre de tienda / negocio' : 'Nombre del cliente'}</label><div class="clientAutocompleteV802"><input type="text" id="f_cname" autocomplete="off" placeholder="Ej: Comercial María" value="${escapeHtml(current.name || '')}"><div id="clientFormSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div><small class="clientAssistV802">Escribe con normalidad. Después de dos palabras aparecerán hasta dos coincidencias compactas; también puedes abrir una coincidencia posible manualmente.</small></div>
-    <div class="field-row"><div class="field"><label>Celular / WhatsApp</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="f_cphone" autocomplete="off" placeholder="Ej: 71234567" value="${escapeHtml(current.phone || '')}"><button type="button" class="waIconBtnV723" id="f_cwa"><span class="waLogoV725">☎</span></button></div></div><div class="field"><label>Tipo</label><select id="f_ctype"><option value="unit" ${current.customerType==='unit'?'selected':''}>Unitario</option><option value="wholesale" ${current.customerType==='wholesale'?'selected':''}>Mayorista</option><option value="mixed" ${current.customerType==='mixed'?'selected':''}>Mixto</option><option value="unclassified" ${current.customerType==='unclassified'?'selected':''}>Sin clasificar</option></select></div></div>
+    <div class="field"><label>${current.customerType === 'wholesale' ? 'Nombre de tienda / negocio' : 'Nombre del cliente'}</label><div class="clientAutocompleteV802"><div class="clientInputRow"><input type="text" id="f_cname" autocomplete="off" placeholder="Ej: Comercial María" value="${escapeHtml(current.name || '')}"><button type="button" class="miniClientPick hidden" id="clientFormMatchCountV131" aria-controls="clientFormSuggestionsV802" aria-expanded="false"></button></div><div id="clientFormSuggestionsV802" class="clientSuggestionsV802 hidden"></div></div></div>
+    <div class="field-row"><div class="field"><label>Celular / WhatsApp</label><div class="clientInputRow"><input type="tel" inputmode="tel" id="f_cphone" autocomplete="off" placeholder="Ej: 71234567" value="${escapeHtml(current.phone || '')}"><button type="button" class="waIconBtnV723" id="f_cwa" aria-label="Abrir WhatsApp" title="Abrir WhatsApp" aria-haspopup="dialog">${whatsappButtonLabelV725()}</button></div></div><div class="field"><label>Tipo</label><select id="f_ctype"><option value="unit" ${current.customerType==='unit'?'selected':''}>Unitario</option><option value="wholesale" ${current.customerType==='wholesale'?'selected':''}>Mayorista</option><option value="mixed" ${current.customerType==='mixed'?'selected':''}>Mixto</option><option value="unclassified" ${current.customerType==='unclassified'?'selected':''}>Sin clasificar</option></select></div></div>
     <div id="wholesaleFieldsV723" class="wholesaleFieldsV723">
       <div class="field"><label>Ciudad</label><input id="f_ccity" autocomplete="off" value="${escapeHtml(current.city || '')}" placeholder="Ej: Santa Cruz"></div>
       <div class="field"><label>Dirección</label><input id="f_caddress" autocomplete="off" value="${escapeHtml(current.address || '')}" placeholder="Mercado, avenida, local o referencia principal"></div>
@@ -589,14 +590,11 @@ function openClientForm(id, prefill = {}) {
     typeSel.addEventListener('change', toggleWholesale);
     $('#closeSheet', overlay).addEventListener('click', close);
     $('#cancelForm', overlay).addEventListener('click', close);
-    bindClientAutocompleteV802({
+    bindCheckoutClientIndicatorV131({
       input: $('#f_cname', overlay),
-      container: $('#clientFormSuggestionsV802', overlay),
-      phoneInput: $('#f_cphone', overlay),
+      button: $('#clientFormMatchCountV131', overlay),
+      list: $('#clientFormSuggestionsV802', overlay),
       excludeId: c?.id || '',
-      preferredType: current.customerType,
-      visibleLimit: 2,
-      confirmSelect: true,
       onSelect: existingClient => {
         close();
         if (window._afterClientSaved) { const callback = window._afterClientSaved; window._afterClientSaved = null; callback(existingClient); }
@@ -624,18 +622,6 @@ function openClientForm(id, prefill = {}) {
       const name = $('#f_cname', overlay).value.trim();
       if (!name) return showToast('Ponle un nombre al cliente o tienda.', 'error');
       const type = $('#f_ctype', overlay).value || 'unclassified';
-      if (!c) {
-        const duplicate = findLikelyDuplicateClientV802(name, $('#f_cphone', overlay).value);
-        if (duplicate && window.confirm(`Ya existe “${duplicate.client.name}” (${duplicate.reason}).
-
-Aceptar: usar el cliente existente.
-Cancelar: continuar creando uno nuevo.`)) {
-          AppState.lastClient = duplicate.client; close();
-          if (window._afterClientSaved) { const callback = window._afterClientSaved; window._afterClientSaved = null; callback(duplicate.client); }
-          else if (AppState.currentTab === 'clientes') renderClients();
-          showToast('Se utilizó el cliente existente.'); return;
-        }
-      }
       const record = buildClientRecordV723(c || {}, {
         name,
         phone: $('#f_cphone', overlay).value,
@@ -656,12 +642,14 @@ Cancelar: continuar creando uno nuevo.`)) {
   });
 }
 
-async function findOrCreateClientQuick(name, phone, customerType = 'unclassified', extra = {}) {
+async function findOrCreateClientQuick(name, phone, customerType = 'unclassified', extra = {}, options = {}) {
   name = String(name || '').trim(); phone = normalizePhoneV723(phone || '');
   if (!name) return null;
   let existing = null;
-  if (phone) existing = AppState.clients.find(c => normalizePhoneV723(c.phone) === phone);
-  if (!existing) existing = AppState.clients.find(c => normalizeSearch(c.name) === normalizeSearch(name));
+  if (options.matchExisting !== false) {
+    if (phone) existing = AppState.clients.find(c => normalizePhoneV723(c.phone) === phone);
+    if (!existing) existing = AppState.clients.find(c => normalizeSearch(c.name) === normalizeSearch(name));
+  }
   if (existing) {
     const updated = buildClientRecordV723(existing, Object.assign({}, extra, { name: betterClientNameV723(existing.name, name), phone: phone || existing.phone, customerType: existing.customerType && existing.customerType !== 'unclassified' ? existing.customerType : customerType }));
     await saveClientV723(updated); AppState.lastClient = updated; return updated;
@@ -685,7 +673,7 @@ function openClientSelectorSheet(options = {}) {
       const clients = AppState.clients.filter(c => clientTypeMatchesV723(c, preferred, showAll)).filter(c => !q || clientSearchTextV723(c).includes(q)).sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
       $('#clientPickerListV723', overlay).innerHTML = clients.length ? clients.map(c => {
         const status = commercialStatusV723(c);
-        return `<button type="button" class="clientPickItemV723" data-id="${c.id}"><strong>${escapeHtml(c.name || 'Sin nombre')}</strong><span>${escapeHtml(c.phone || 'sin teléfono')} · ${customerTypeLabelV723(c.customerType)}</span><small>${status.label}${c.city ? ` · ${escapeHtml(c.city)}` : ''}</small></button>`;
+        return `<button type="button" class="clientPickItemV723" data-id="${c.id}"><strong>${escapeHtml(c.name || 'Sin nombre')}${clientWholesaleMarkV131(c)}</strong><span>${escapeHtml(c.phone || 'sin teléfono')} · ${customerTypeLabelV723(c.customerType)}</span><small>${status.label}${c.city ? ` · ${escapeHtml(c.city)}` : ''}</small></button>`;
       }).join('') : `<div class="v7Empty small"><span>👤</span><p>No hay coincidencias.</p></div>`;
       $all('.clientPickItemV723', overlay).forEach(b => b.addEventListener('click', () => { const c = AppState.clients.find(x => x.id === b.dataset.id); if (c && options.onSelect) options.onSelect(c); close(); }));
     };
@@ -750,5 +738,63 @@ window.clientSalesV723 = clientSalesV723;
 window.clientSimilarityScoreV802 = clientSimilarityScoreV802;
 window.clientSuggestionsV802 = clientSuggestionsV802;
 window.findLikelyDuplicateClientV802 = findLikelyDuplicateClientV802;
+function checkoutClientMatchesV131(value, clients = AppState.clients || []) {
+  const query = normalizeClientMatchV802(value).trim();
+  if (query.length < 3) return [];
+  const tokens = query.split(/\s+/);
+  return clients.filter(c => [c.name,c.businessName,...(Array.isArray(c.aliases)?c.aliases:[])].some(name => {
+    const words = normalizeClientMatchV802(name || '').split(/\s+/);
+    return tokens.every(token => words.some(word => word.startsWith(token)));
+  })).sort((a,b) => {
+    const exact = name => normalizeClientMatchV802(name || '') === query;
+    return Number(exact(b.name))-Number(exact(a.name)) || String(a.name || a.businessName || '').localeCompare(String(b.name || b.businessName || ''),'es');
+  });
+}
+
+function bindCheckoutClientIndicatorV131({ input,button,list,excludeId,onTyping,onSelect } = {}) {
+  if (!input || !button || !list) return () => {};
+  let matches = [];
+  let open = false;
+  const hide = () => {
+    open=false;list.classList.add('hidden');list.replaceChildren();
+    button.setAttribute('aria-expanded','false');
+  };
+  const refresh = () => {
+    hide();
+    matches=checkoutClientMatchesV131(input.value).filter(c => !excludeId || String(c.id) !== String(excludeId));
+    button.classList.toggle('hidden',!matches.length);
+    button.textContent=matches.length<100?String(matches.length):'99+';
+    const label=matches.length===1?'Ver 1 cliente que coincide':`Ver ${matches.length} clientes que coinciden`;
+    button.setAttribute('aria-label',label);button.title=label;
+  };
+  button.addEventListener('click', () => {
+    if (open) return hide();
+    refresh();
+    if (!matches.length) return;
+    matches.slice(0,12).forEach(client => {
+      const row=document.createElement('button'),name=document.createElement('strong'),details=document.createElement('small');
+      row.type='button';row.className='clientPickItemV723';
+      name.textContent=client.name || client.businessName || 'Cliente';
+      details.textContent=[client.phone || 'Sin teléfono',client.city || ''].filter(Boolean).join(' · ');
+      row.append(name,details);
+      row.addEventListener('click', () => { hide();onSelect?.(client);refresh(); });
+      list.append(row);
+    });
+    if (matches.length>12){
+      const limit=document.createElement('small');
+      limit.textContent='Escribe más letras para ver otras coincidencias.';
+      list.append(limit);
+    }
+    open=true;list.classList.remove('hidden');button.setAttribute('aria-expanded','true');
+  });
+  input.addEventListener('input', () => { onTyping?.(); refresh(); });
+  [input,button,list].forEach(el=>el.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && open){event.preventDefault();hide();button.focus();}
+  }));
+  refresh();
+  return refresh;
+}
+window.bindCheckoutClientIndicatorV131 = bindCheckoutClientIndicatorV131;
+
 window.bindClientAutocompleteV802 = bindClientAutocompleteV802;
-// openClientBenefitV725 se incorpora en v7-commercial-center.js
+// openClientBenefitV725 se incorpora en commercial-center.js

@@ -1,6 +1,7 @@
 /* app.js — Router principal, navegación inferior, dashboard comercial y reportes base. */
 
 function updateCloudStatusBadge(status) {
+    if (window.NV805OfflineContinuity?.updateConnectionBadge) return window.NV805OfflineContinuity.updateConnectionBadge();
   const badge = document.getElementById('cloudStatusBadge');
   if (!badge) return;
   const state = (status && status.state) || (!navigator.onLine ? 'offline' : 'connecting');
@@ -18,7 +19,7 @@ function updateCloudStatusBadge(status) {
 
 function renderTopHeader() {
   $('#bizName').textContent = AppState.settings.businessName || 'NATURA VIDA';
-  $('#bizLogo').innerHTML = AppState.settings.logo ? `<img src="${AppState.settings.logo}" alt="Logotipo Natura Vida">` : '<img src="img/brand/natura-vida-logo.jpeg" alt="Logotipo Natura Vida">';
+  $('#bizLogo').innerHTML = AppState.settings.logo ? `<img src="${escapeHtml(AppState.settings.logo)}" alt="Logotipo Natura Vida">` : '<img src="img/brand/natura-vida-logo.jpeg" alt="Logotipo Natura Vida">';
   const subtitle = document.querySelector('header.top .bizsub');
   if (subtitle) subtitle.textContent = 'Te cuida por dentro y por fuera';
   if (window.installInboxButton) {
@@ -158,7 +159,7 @@ function renderLoginScreen(options = {}) {
               <div class="field"><label>Correo Gmail</label><input type="email" id="rEmail" autocomplete="email" inputmode="email" placeholder="tucorreo@gmail.com" value="${escapeHtml(prefillEmail)}" required></div>
               <div class="field"><label>Celular</label><input type="tel" id="rPhone" autocomplete="tel" inputmode="numeric" placeholder="Ej.: 70700000" required></div>
               <div class="field"><label>Ciudad</label><input type="text" id="rCity" placeholder="Ej.: La Paz, Santa Cruz" required></div>
-              <div class="field"><label>Contraseña</label><input type="password" id="rPass" autocomplete="new-password" placeholder="Mínimo 6 caracteres" required minlength="6"></div>
+              <div class="field"><label>Contraseña</label><input type="password" id="rPass" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required minlength="8"></div>
               <p class="loginHint">Después de crear la cuenta deberás confirmar el enlace enviado a tu Gmail. Luego el administrador asignará tu función.</p>
               <button class="btn block" type="submit">Crear cuenta</button>
             </form>
@@ -213,9 +214,9 @@ function renderPasswordResetScreen() {
         <p class="loginHint">Ingresa tu nueva contraseña para recuperar el acceso a tu cuenta.</p>
         <form id="resetPassForm" class="loginForm">
           <div class="field"><label>Nueva contraseña</label>
-            <input type="password" id="newPass" autocomplete="new-password" placeholder="Mínimo 6 caracteres" required minlength="6"></div>
+            <input type="password" id="newPass" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required minlength="8"></div>
           <div class="field"><label>Confirmar contraseña</label>
-            <input type="password" id="newPass2" autocomplete="new-password" placeholder="Repite la contraseña" required minlength="6"></div>
+            <input type="password" id="newPass2" autocomplete="new-password" placeholder="Repite la contraseña" required minlength="8"></div>
           <button class="btn block" type="submit">Guardar contraseña</button>
         </form>
       </div>
@@ -274,6 +275,7 @@ async function afterLoginSuccess(result) {
   // Sólo usamos loadAllState como respaldo si el sincronizador no estuvo disponible.
   if (!window.syncAfterLogin) await loadAllState();
   render();
+  window.NVInboxPush?.openIfReady();
 }
 
 
@@ -463,7 +465,7 @@ function renderInicio() {
     <section class="dashboardPanel alertPanel">
       <div class="panelHeader"><div><span class="eyebrow">Atención</span><h2>Productos con stock bajo</h2></div></div>
       ${lowStock.slice(0, 6).map(p => `
-        <div class="stockAlertRow"><div class="thumb">${p.photo ? `<img src="${p.photo}" alt="" loading="lazy" decoding="async" >` : '🌿'}</div><div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.category || 'General')} · quedan ${p.stock}</small></div></div>
+        <div class="stockAlertRow"><div class="thumb">${p.photo ? `<img src="${escapeHtml(p.photo)}" alt="" loading="lazy" decoding="async" >` : '🌿'}</div><div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.category || 'General')} · quedan ${p.stock}</small></div></div>
       `).join('')}
     </section>` : ''}
   `;
@@ -719,6 +721,7 @@ async function initApp() {
       else if (!window.syncAfterLogin) await loadAllState();
       if (window.refreshInboxBadge) refreshInboxBadge({ silent: true }).catch(() => {});
       render();
+      window.NVInboxPush?.openIfReady();
       if (restored.status === 'recovering') setCloudConnectionState('connecting', 'Sesión conservada · perfil en reconexión');
     }
   } else if (restored?.status === 'recovering') {

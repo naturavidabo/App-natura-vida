@@ -1,5 +1,5 @@
 // Prueba sintetica de cuentas historicas: sin datos reales de clientes.
-const Core=require('../js/v8-financial-core.js');
+const Core=require('../js/financial-core.js');
 const client={id:'cliente-prueba',name:'Cliente ficticio'};
 const fixture=[
  {clientName:'Cliente ficticio',originalDate:'2026-01-10',originalSaleNumber:'TEST-001',products:'Articulo demo',total:100,amountPaid:40,balance:60,observations:'Prueba'},

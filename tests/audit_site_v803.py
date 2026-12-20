@@ -16,10 +16,10 @@ def require(condition,message):
 
 index=read('index.html'); sw=read('service-worker.js'); update=read('js/app-update.js')
 auth=read('js/auth.js'); app=read('js/app.js'); sync=read('js/supabase-sync.js')
-territory=read('js/v8-territory.js'); linked=read('js/v8-linked-stock.js'); stability=read('js/v8-stability.js')
-roles=read('js/v8-roles.js'); inv=read('js/v7-inventory-sales.js'); css=read('css/v8.css')
-shell=read('js/v7-shell.js'); center=read('js/v7-management-center.js'); clients=read('js/clients.js')
-sales=read('js/sales.js'); docs=read('js/v7-documents.js')
+territory=read('js/territory.js'); linked=read('js/linked-stock.js'); stability=read('js/stability.js')
+roles=read('js/roles.js'); inv=read('js/inventory-sales.js'); css=read('css/natura.css')
+shell=read('js/navigation-shell.js'); center=read('js/management-center.js'); clients=read('js/clients.js')
+sales=read('js/sales.js'); docs=read('js/documents.js')
 version=json.loads(read('app-version.json')); manifest=json.loads(read('manifest.json'))
 
 # Paquete y despliegue
@@ -27,20 +27,20 @@ require(index.lstrip().startswith('<!DOCTYPE html>'),'index.html no inicia como 
 CURRENT_VERSION = str(version.get('version',''))
 require(bool(re.fullmatch(r'\d+\.\d+\.\d+', CURRENT_VERSION)),'versión publicada no es semver')
 require(f"CURRENT_VERSION = '{CURRENT_VERSION}'" in update,'app-update difiere de app-version')
-require(f'service-worker.js?v={CURRENT_VERSION}' in update,'registro del service worker usa otra versión')
+require("register('./service-worker.js'" in update and f"RELEASE = '{CURRENT_VERSION}'" in sw,'registro estable y versión del service worker no coinciden')
 require(f'natura-vida-v{CURRENT_VERSION.replace(".", "-")}' in sw.lower(),'service worker usa otra versión')
 require(f'V{CURRENT_VERSION}' in manifest.get('name',''),'manifest difiere de app-version')
-require(f'css/v8.css?v={CURRENT_VERSION}' in index,'index no carga CSS base V8 con versión publicada')
-require(f'css/v10.css?v={CURRENT_VERSION}' in index and 'css/v9.css' not in index,'V10 no usa su capa visual propia o sigue cargando V9')
-for script in ['clients.js','sales.js','v7-shell.js']:
+require(f'css/natura.css?v={CURRENT_VERSION}' in index,'index no carga CSS base V8 con versión publicada')
+require(f'css/natura.css?v={CURRENT_VERSION}' in index and 'css/v9.css' not in index,'V10 no usa su capa visual propia o sigue cargando V9')
+for script in ['clients.js','sales.js','navigation-shell.js']:
     require(f'js/{script}?v={CURRENT_VERSION}' in index,f'index no carga {script} con versión correcta')
 require(index.index('clients.js') < index.index('sales.js'),'clientes debe cargarse antes de ventas')
 lazy=read('js/lazy-assets.js')
-require(f'v7-commercial-center.js?v={CURRENT_VERSION}' not in index and 'ensureCommercialCenterModuleV9' in lazy and 'ensureCommercialCenterModuleV9' in shell,'centro comercial se carga bajo demanda')
-require(f'v7-management-center.js?v={CURRENT_VERSION}' not in index and 'ensureManagementCenterModuleV9' in lazy and 'ensureManagementCenterModuleV9' in shell,'centro de gestión se carga bajo demanda')
-require(f'v7-documents.js?v={CURRENT_VERSION}' not in index and 'ensureDocumentsV7ModuleV9' in lazy and 'ensureDocumentsV7ModuleV9' in sales and 'ensureDocumentsV7ModuleV9' in shell,'documentos y recibos V7 se cargan bajo demanda')
+require(f'commercial-center.js?v={CURRENT_VERSION}' not in index and 'ensureCommercialCenterModuleV9' in lazy and 'ensureCommercialCenterModuleV9' in shell,'centro comercial se carga bajo demanda')
+require(f'management-center.js?v={CURRENT_VERSION}' not in index and 'ensureManagementCenterModuleV9' in lazy and 'ensureManagementCenterModuleV9' in shell,'centro de gestión se carga bajo demanda')
+require(f'documents.js?v={CURRENT_VERSION}' not in index and 'ensureDocumentsV7ModuleV9' in lazy and 'ensureDocumentsV7ModuleV9' in sales and 'ensureDocumentsV7ModuleV9' in shell,'documentos y recibos V7 se cargan bajo demanda')
 require(f'js/lazy-assets.js?v={CURRENT_VERSION}' in index,'index no carga el gestor diferido V9')
-require(f'js/v8-territory.js?v={CURRENT_VERSION}' not in index and f'js/v7-distribution.js?v={CURRENT_VERSION}' not in index,'módulos geográficos siguen bloqueando el arranque')
+require(f'js/territory.js?v={CURRENT_VERSION}' not in index and f'js/distribution.js?v={CURRENT_VERSION}' not in index,'módulos geográficos siguen bloqueando el arranque')
 lazy=read('js/lazy-assets.js')
 require('ensureTerritoryModuleV9' in lazy and 'ensureDistributionModuleV9' in lazy and 'ensureLeafletV9' in lazy,'carga diferida geográfica incompleta')
 require("'./js/lazy-assets.js'" in sw and 'OPTIONAL_APP_ASSETS' in sw,'service worker no protege la carga diferida offline')
@@ -93,7 +93,7 @@ for token in ['clientSimilarityScoreV802','clientSuggestionsV802','findLikelyDup
 require('clientFormSuggestionsV802' in clients,'formulario de cliente no muestra sugerencias')
 require('ckClientSuggestionsV802' in sales,'venta central no muestra sugerencias de clientes')
 require('v7ClientSuggestionsV802' in inv,'venta vinculada no muestra sugerencias de clientes')
-require('usar el cliente existente' in clients and 'evitar duplicarlo' in sales and 'evitar duplicarlo' in inv,'falta confirmación de duplicados')
+require(all('bindCheckoutClientIndicatorV131' in src for src in (clients, sales, inv)) and 'evitar duplicarlo' not in inv,'coincidencias solo bajo demanda en ventas y alta de cliente')
 require('.clientSuggestionsV802' in css and '.clientSuggestionItemV802' in css,'faltan estilos de autocompletado')
 
 # Edición de precios
@@ -108,14 +108,14 @@ require('Gracias por confiar en Natura Vida Bolivia.' in docs,'falta cierre úni
 require('próximos pagos o consultas' not in docs and 'QR de cobro' not in docs,'quedan mensajes redundantes o incorrectos en el recibo')
 
 # Corrección V8.0.7: capas y registro territorial vinculado
-require('closeLayersV804' in territory and 'Continuar' in territory,'panel de capas no tiene cierre explícito')
+require('closeLayersV804' in territory and 'Cerrar capas' in territory,'panel de capas no tiene cierre explícito')
 require('prepareTerritorySheetV804' in territory,'formularios territoriales no limpian controles del mapa')
 require('tpClientSuggestionsV804' in territory and 'bindClientAutocompleteV802' in territory,'registro territorial no conecta autocompletado de clientes')
 require('Cliente existente vinculado' in territory and 'Actualizar cliente y ubicación' in territory,'falta modo de cliente vinculado')
 require('await saveClientV723(updated)' in territory,'cliente seleccionado no se actualiza en su ficha')
 require("if(result.kind==='client')" in territory and 'clientId:result.id' in territory,'cliente sin GPS no abre formulario de ubicación')
 require('.overlay{z-index:7000!important}' in css,'hoja de formulario no queda sobre controles del mapa')
-require('.v803LayerFooter' in css and '.v803LinkedClient' in css,'faltan estilos del cierre y cliente vinculado')
+require('.nv131LayersHead' in css and '.v803LinkedClient' in css,'faltan estilos del cierre y cliente vinculado')
 require("rawLat===null" in territory and "!(lat===0&&lng===0)" in territory,'validación GPS acepta coordenadas vacías')
 
 # Higiene y compatibilidad

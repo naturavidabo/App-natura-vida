@@ -1,13 +1,15 @@
-/* supabase-config.js — NATURA VIDA V7
-   Configuración oficial única. No se reemplaza con valores guardados en el celular.
-   Esta es una Publishable key pública; nunca colocar service_role ni sb_secret_. */
-
-window.NATURA_ONLINE_CONFIG = Object.freeze({
-  enabled: true,
-  supabaseUrl: 'https://ptdvawqjvlsqqynqdxdy.supabase.co',
-  supabaseAnonKey: 'sb_publishable_J5qL2qkklu1tFHJyljrSbQ_VllDwxKT',
-  readAssistantEnabled: location.origin === 'https://naturavidabo.github.io' && new URLSearchParams(location.search).get('consultas') === '1',
-  productImagesBucket: 'product-images',
-  mode: 'supabase-only-realtime',
-  version: '8.4.0'
+/* Official browser configuration: public key only. Gemini still requires server-side activation; no secrets here. */
+window.NATURA_ONLINE_CONFIG=Object.freeze({
+  "enabled": true,
+  "supabaseUrl": "https://ptdvawqjvlsqqynqdxdy.supabase.co",
+  "supabaseAnonKey": "sb_publishable_J5qL2qkklu1tFHJyljrSbQ_VllDwxKT",
+  "productImagesBucket": "product-images",
+  "mode": "supabase-only-realtime",
+  "version": "13.2.2",
+  "externalAIEnabled": false,
+  "agentGeminiIntentEnabled": true,
+  "assistantReadOnly": false,
+  "assistantRepresentativeOrdersEnabled": false,
+  "bankVerificationEnabled": false,
+  "bankRefundsEnabled": false
 });

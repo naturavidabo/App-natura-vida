@@ -2,7 +2,7 @@
 /* Regresión de contraste del checkout fijo NaturaVida V10.1.10 */
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
-const css = fs.readFileSync('css/v10.css','utf8');
+const css = fs.readFileSync('css/natura.css','utf8');
 const html = fs.readFileSync('index.html','utf8');
 const sw = fs.readFileSync('service-worker.js','utf8');
 const lazy = fs.readFileSync('js/lazy-assets.js','utf8');
@@ -25,7 +25,7 @@ assert.match(css,/body\.nv10 #cartBar button#goToCheckout\.btn:focus-visible/);
 assert.ok(contrast('#ffffff','#06482e')>=4.5,'Texto principal cumple contraste AA');
 assert.ok(contrast('#f0fff6','#075238')>=4.5,'Navegación cumple contraste AA');
 assert.ok(css.lastIndexOf('body.nv10 #cartBar button#goToCheckout.btn')>css.indexOf('/* Botones generales:'),'Regla correctiva debe estar después de estilo genérico');
-assert.ok(html.includes('css/v10.css?v='+version.version),'HTML apunta a la hoja vigente');
+assert.ok(html.includes('css/natura.css?v='+version.version),'HTML apunta a la hoja vigente');
 assert(new Intl.Collator('en',{numeric:true}).compare(version.version,'10.1.10')>=0,'Requiere corrección de contraste o posterior');
 assert.ok(sw.includes('nv-app-shell-v'+version.version.replace(/\./g,'-')),'Service Worker rota la caché para aplicar CSS');
 assert.ok(lazy.includes('localAssetV9') && lazy.includes('ASSET_VERSION_V9'),'Carga diferida usa la misma versión del shell');

@@ -1,0 +1,43 @@
+name: Calidad
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: calidad-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar todas las pruebas y revisar sintaxis
+        run: bash tests/run-all.sh
+      - name: Auditoría estática de recursos
+        run: set -o pipefail; python3 tools/technical-audit.py | tee technical-audit.json
+        shell: bash
+      - name: Preparar Chromium de pruebas
+        run: |
+          python3 -m venv .venv-ci
+          .venv-ci/bin/pip install playwright==1.57.0
+          .venv-ci/bin/python -m playwright install --with-deps chromium
+      - name: Recorridos de interfaz aislados
+        run: |
+          mkdir -p quality-results
+          set -o pipefail
+          .venv-ci/bin/python tests/browser_agent_optimization_v1322.py | tee quality-results/agent.txt
+          NV_UI_PREVIEW_DIR=quality-results .venv-ci/bin/python tests/browser_local_fixture.py | tee quality-results/app.txt
+          .venv-ci/bin/python tests/browser_store_fixture.py | tee quality-results/store.txt
+        shell: bash
+      - name: Conservar evidencias de calidad
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calidad-natura-vida
+          path: |
+            technical-audit.json
+            quality-results/

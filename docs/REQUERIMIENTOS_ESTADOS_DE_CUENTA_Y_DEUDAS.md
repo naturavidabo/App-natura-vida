@@ -51,48 +51,6 @@ Deben conservarse:
 
 Estas ventas antiguas no deben volver a descontar stock porque los productos ya fueron entregados en su momento.
 
-## Caso confirmado de Gabriela Espinoza
-
-Gabriela Espinoza debe aparecer con una deuda activa total de:
-
-### Bs 5.426,20
-
-Distribuida en las siguientes ventas:
-
-| Fecha      | Total venta |      Pagado | Saldo pendiente |
-| ---------- | ----------: | ----------: | --------------: |
-| 20/09/2020 | Bs 1.243,20 | Bs 1.000,00 |       Bs 243,20 |
-| 28/12/2020 | Bs 2.030,00 |     Bs 0,00 |     Bs 2.030,00 |
-| 28/12/2020 | Bs 1.694,00 | Bs 1.095,00 |       Bs 599,00 |
-| 12/09/2022 |   Bs 448,00 |     Bs 0,00 |       Bs 448,00 |
-| 18/05/2023 | Bs 1.570,00 |     Bs 0,00 |     Bs 1.570,00 |
-| 18/05/2023 |   Bs 270,00 |     Bs 0,00 |       Bs 270,00 |
-| 18/05/2023 |   Bs 266,00 |     Bs 0,00 |       Bs 266,00 |
-
-Total pagado registrado:
-
-### Bs 2.095,00
-
-Saldo pendiente:
-
-### Bs 5.426,20
-
-Esta deuda debe aparecer directamente en:
-
-**Clientes → Gabriela Espinoza → Estado de cuenta**
-
-y también en:
-
-**Finanzas → Cuentas por cobrar**
-
-No debe aparecer como pagada, descartada ni pendiente de revisión.
-
----
-
-# 3. FICHA FINANCIERA DEL CLIENTE
-
-Al abrir un cliente, debe existir una sección denominada:
-
 ## Estado de cuenta
 
 Debe incluir un resumen superior con tarjetas claras:
@@ -182,7 +140,7 @@ También debe permitir ordenar por:
 La aplicación debe poder realizar un informe completo de las deudas de cualquier cliente, por ejemplo:
 
 * Memalik.
-* Gabriela Espinoza.
+* el cliente de ejemplo.
 * Representantes.
 * Clientes mayoristas.
 * Clientes minoristas.
@@ -403,8 +361,8 @@ No utilizar letras demasiado pequeñas ni tarjetas con espacios desperdiciados.
 
 Antes de entregar la versión, probar como mínimo:
 
-1. Buscar a Gabriela Espinoza.
-2. Verificar que su deuda sea Bs 5.426,20.
+1. Buscar a el cliente de ejemplo.
+2. Verificar que su deuda coincida con el estado de cuenta.
 3. Abrir sus siete operaciones pendientes.
 4. Verificar los Bs 2.095 pagados.
 5. Generar su estado de cuenta.

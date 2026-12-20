@@ -1,8 +1,8 @@
 {
-  "version": "10.1.10",
-  "build": "2026-10-31-v10110-contraste-carrito",
+  "version": "13.2.2",
+  "build": "2026-12-20-v13-2-2",
   "channel": "stable",
-  "label": "Natura Vida V10.1.10 - legibilidad de ventas y carrito",
-  "releasedAt": "2026-10-31T11:50:00-04:00",
-  "createdAt": "2026-10-31T11:50:00-04:00"
+  "label": "Natura Vida V13.2.2 — Intelligent Agent Optimization",
+  "releasedAt": "2026-12-20T03:59:00.328Z",
+  "createdAt": "2026-12-20T03:12:57.025Z"
 }

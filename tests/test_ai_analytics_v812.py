@@ -1,7 +1,7 @@
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-ai=(root/'js/v8-ai-assistant.js').read_text()
-css=(root/'css/v8.css').read_text()
+ai=(root/'js/ai-assistant.js').read_text()
+css=(root/'css/natura.css').read_text()
 checks={
  'recommendations engine':'function recommendations()' in ai,
  'receivables analysis':'function receivableStats()' in ai,

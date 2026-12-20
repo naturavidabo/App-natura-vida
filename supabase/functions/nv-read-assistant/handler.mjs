@@ -1,5 +1,5 @@
 // Independent of nv-agent, its service key, inventory writes and candidate migrations.
-import { answerBusinessQuery, parseBusinessQuery } from './business-query.mjs';
+import { answerBusinessQuery, parseBusinessQuery } from '../nv-agent/business-query.mjs';
 import { readAssistantAdapter } from './reader.mjs';
 
 const allowedIntents=new Set(['client_search','sales_today','receivables_open']);
@@ -34,20 +34,8 @@ export function createReadAssistantHandler({env,createClient}){
    if(error||!data?.user?.id)return json(401,{error:'Sesión no válida.'});
    const profile=await reader.from('profiles').select('id,role,commercial_role,status').eq('id',data.user.id).maybeSingle();
    if(profile.error||profile.data?.id!==data.user.id||profile.data.role!=='administrador'||profile.data.commercial_role!=='central_admin'||profile.data.status!=='activo')return json(403,{error:'Consulta disponible para administración central.'});
-   const question=body.question.trim();
-   const combined=question.match(/^¿?\s*(cu[aá]nto (?:vendimos|vend[ií]|se vendi[oó]) (?:hoy|ayer|esta semana|este mes))\s+y\s+(cu[aá]nto (?:me )?(?:falta|queda|hay)(?: por| para)? cobrar)\??$/i);
-   if(combined){
-    const adapter=readAssistantAdapter(reader);
-    const results=await Promise.allSettled(combined.slice(1).map(q=>answerBusinessQuery(q,adapter)));
-    const [sales,receivables]=results.map(x=>x.status==='fulfilled'&&x.value.source==='supabase'?x.value:null);
-    return json(200,{intent:'sales_and_receivables',source:sales&&receivables?'supabase':null,
-      partial:!sales||!receivables,sales,receivables,answer:[
-       sales?.answer||'No pude verificar las ventas del periodo.',
-       receivables?.answer||'No pude verificar el saldo de ventas por cobrar.'
-      ].join(' ')});
-   }
-   const parsed=parseBusinessQuery(question);
-   if(!parsed||(!allowedIntents.has(parsed.intent)&&parsed.intent!=='clarify'))return json(200,{intent:'unsupported',answer:'Este asistente solo consulta clientes, ventas por periodo y saldos de ventas registradas. No registra operaciones.',source:null,checked_at:null});
+   const parsed=parseBusinessQuery(body.question);
+   if(!parsed||(!allowedIntents.has(parsed.intent)&&parsed.intent!=='clarify'))return json(200,{intent:'unsupported',answer:'Este asistente solo consulta clientes, ventas de hoy y saldos por cobrar. No registra operaciones.',source:null,checked_at:null});
    return json(200,await answerBusinessQuery(body.question,readAssistantAdapter(reader)));
   }catch{return json(503,{error:'No pude verificar los datos de Natura.'});}
  };

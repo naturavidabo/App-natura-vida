@@ -1,0 +1,21 @@
+Inventario: botón Editar abre formulario con stock correcto; Cancelar cierra sin guardar.
+Inventario y stock bajo: saldo verificado de −4 y 13, una alerta, sin cambiar stock físico.
+Ventas: el contador anterior no aparece en venta nueva y sigue disponible en Historial.
+Buzón móvil: filtros, aviso nuevo sin recargar y control Activar/Silenciar.
+WhatsApp: logo y dos apps al elegir; cierre conserva el pedido y no abre enlaces por sí solo.
+Modo de venta: tonos distintos en cabecera, carrito, confirmación y recibo; nota de venta intacta.
+Borrador de representante: destinatario, cantidad y stock; no registra nada.
+Pedido reabierto: agregar un segundo producto conserva cliente y total; alerta de stock visible; cobro abre sin escritura previa.
+Pedidos y cobros reúne Mayoristas y Representantes sin mezclar sus operaciones.
+Ventas: Por cobrar navega al destino; +/−, total y Continuar abren confirmación; cierre sin registrar venta.
+Cobro: selector de efectivo, parcial Bs 30, resultado de selección.
+Cobro existente: Últimas → Cambiar lo cobrado → Mitad → Guardar llama adaptador ficticio con Bs 30.
+Recibo: botón Ver recibo abre vista real y genera imagen; no factura fiscal.
+Saldo: -4 +13 = 9, tres valores, cancela sin guardar.
+Orden de stock: frase exacta con a inventario, toque móvil, propuesta de 15 y ninguna escritura.
+Orden: cancelar antes de guardar sin escritura.
+Orden de stock: ambigüedad, elección explícita, corte tras guardar, reapertura y reintento con mismo UUID (backend ficticio).
+Usuario sin permisos: interfaz no abre el comando (validación servidor probada aparte).
+Supervisor: navegación registrada, error simulado, privacidad, aislamiento por sesión, denegación por rol y tres tamaños de pantalla.
+Equipo V13: ocho módulos, marcas de revisión persistentes, permisos, navegación al flujo autorizado y tres anchos de pantalla.
+Radar: conteos, alerta, ambigüedad, selección y precio SKU; backend ficticio y tres tamaños de pantalla.

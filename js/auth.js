@@ -170,6 +170,7 @@ async function clearTransientSessionData() {
 }
 
 async function logoutSession() {
+  await window.NVInboxPush?.disableForLogout().catch(()=>{});
   if (window.markExplicitLogoutV833) markExplicitLogoutV833(true);
   if (window.stopRealtimeSubscriptions) stopRealtimeSubscriptions();
   if (window.stopV7Realtime) stopV7Realtime();
@@ -254,7 +255,7 @@ async function registerNewAccount({ fullName, email, phone, city, password } = {
   if (!cleanName)                       return { ok: false, message: 'Ingresa tu nombre completo.' };
   if (!cleanPhone)                      return { ok: false, message: 'Ingresa tu número de celular.' };
   if (!cleanCity)                       return { ok: false, message: 'Ingresa tu ciudad.' };
-  if (!password || password.length < 6) return { ok: false, message: 'La contraseña debe tener al menos 6 caracteres.' };
+  if (!password || password.length < 8) return { ok: false, message: 'La contraseña debe tener al menos 8 caracteres.' };
   if (!window.isOnlineConfigured || !isOnlineConfigured()) {
     return { ok: false, message: 'Se necesita conexión a internet para crear una cuenta.' };
   }

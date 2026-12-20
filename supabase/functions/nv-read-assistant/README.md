@@ -1,5 +1,3 @@
 # Consultas iniciales de Natura (candidata)
 Usa únicamente el JWT del administrador central y la clave pública de Supabase. No se configura clave privilegiada, motor externo ni rutas de escritura. Lee profiles, clients, sales y app_records con las políticas existentes, sin migraciones.
 Desplegar primero en el proyecto de prueba; usar verificación JWT y una lista de orígenes exactos. NV_READ_ENABLED no se activa por defecto. Comprobar cuentas administradora, representante, bloqueada y anónima en la copia. El desactivado es la primera reversión. No sustituir la función actual ni el sitio oficial sin comprobar la integración del cliente y el flujo Android existente.
-
-Piloto oficial acotado: la interfaz se habilita al abrir con `?consultas=1` en Github Pages, únicamente con sesión de administrador. La ruta de prueba y el asistente anterior permanecen sin cambios. No modifica el service worker ni la versión de la app. `NV_READ_ENABLED=false` desactiva el servidor; retirar la etiqueta opcional o revertir el commit desactiva la interfaz. No se despliega ninguna migración.

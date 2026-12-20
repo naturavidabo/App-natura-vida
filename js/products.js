@@ -117,6 +117,49 @@ function productMatchesSearch(product, needle) {
     .some(value => matchesSearch(value || '', needle));
 }
 
+function lowStockLimitV131(){
+  const raw=AppState.settings?.lowStockThreshold;
+  return raw!=null&&String(raw).trim()!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0?Number(raw):5;
+}
+const centralStockViewV131=()=>AppState.session?.commercialRole==='central_admin';
+let inventoryBalanceRequestV131=0, inventoryBalanceTimerV131;
+function stockBadgeV131(product){
+  if(centralStockViewV131())return '<span class="pill stockPill">Stock: verificando…</span>';
+  const low=Number(product.stock)<=lowStockLimitV131();
+  return `<span class="pill ${low?'low':'ok'} stockPill">${low?'⚠ stock bajo':'Stock'} · ${escapeHtml(String(product.stock??'—'))}</span>`;
+}
+function refreshInventoryBalanceV131(){
+ const generation=++inventoryBalanceRequestV131;
+ clearTimeout(inventoryBalanceTimerV131);
+ if(!centralStockViewV131())return;
+ const main=document.querySelector('#mainArea'), anchor=main?.querySelector('.inventoryKpis'), actor=AppState.session?.onlineUserId;
+ if(!anchor)return;
+ inventoryBalanceTimerV131=setTimeout(async()=>{
+  const current=()=>generation===inventoryBalanceRequestV131&&anchor.isConnected&&centralStockViewV131()&&actor===AppState.session?.onlineUserId;
+  const metric=anchor.querySelector('[data-nv-stock-low]');
+  let balances=null, timer;
+  try{
+   const sb=window.getSupabaseClient?.();
+   if(!sb?.rpc||navigator.onLine===false)throw Error('Sin conexión');
+   const response=await Promise.race([sb.rpc('nv131_inventory_balance'),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Sin respuesta')),8000);})]);
+   if(response?.error||!response?.data||typeof response.data!=='object'||Array.isArray(response.data))throw Error('Saldo no disponible');
+   balances=response.data;
+  }catch(_){}finally{clearTimeout(timer);}
+  if(!current())return;
+  const threshold=lowStockLimitV131();
+  const values=balances?Object.values(balances):[];
+  const known=!!balances&&values.every(v=>typeof v==='number'&&Number.isFinite(v));
+  const low=known?values.filter(v=>v<=threshold).length:null;
+  if(metric){metric.textContent=low===null?'—':String(low);metric.parentElement.classList.toggle('dangerSoft',low>0);}
+  for(const card of main.querySelectorAll('.invCard[data-id]')){
+   const badge=card.querySelector('.stockPill'), value=balances&&Object.hasOwn(balances,card.dataset.id)?balances[card.dataset.id]:null;
+   if(!badge)continue;
+   const valid=typeof value==='number'&&Number.isFinite(value);
+   badge.classList.toggle('low',valid&&value<=threshold);badge.classList.toggle('ok',valid&&value>threshold);
+   badge.textContent=valid?'Stock · '+String(value).replace(/^-/,'−'):'Stock: sin verificar';
+  }
+ },45);
+}
 function productMetrics(products = AppState.products) {
   const active = products.filter(p => p.status !== 'archived');
   return active.reduce((acc, p) => {
@@ -131,7 +174,7 @@ function productMetrics(products = AppState.products) {
     acc.publicValue += publico * stock;
     acc.marketValue += mayorista * stock;
     acc.resellerValue += revendedor * stock;
-    if (stock <= AppState.settings.lowStockThreshold) acc.lowStock += 1;
+    if (stock <= lowStockLimitV131()) acc.lowStock += 1;
     return acc;
   }, { count: 0, units: 0, costValue: 0, publicValue: 0, marketValue: 0, resellerValue: 0, lowStock: 0 });
 }
@@ -139,10 +182,9 @@ function productMetrics(products = AppState.products) {
 function renderInventario() {
   const adminMode = !window.isAdmin || isAdmin();
   const seller = window.isReseller && isReseller();
-  $('#fabAdd').classList.toggle('hidden', !adminMode);
+  $('#fabAdd').classList.add('hidden');
   $('#fabAdd').onclick = adminMode ? () => openProductForm(null) : null;
   const main = $('#mainArea');
-  const lowThreshold = AppState.settings.lowStockThreshold;
   const metrics = productMetrics();
 
   let html = `
@@ -150,7 +192,7 @@ function renderInventario() {
       <div>
         <div class="eyebrow">${seller ? 'Mi inventario regional' : 'Inventario comercial'}</div>
         <h1>${seller ? 'Productos para vender' : 'Productos Natura Vida'}</h1>
-        <p>${adminMode ? 'Costo por insumos, precio mayorista, precio representantes, precio público, stock, fotografía y trazabilidad directamente en Supabase.' : 'Administra tu stock asignado, costos y precios; cada cambio se guarda en Supabase.'}</p>
+        <p>${adminMode ? 'Consulta existencias y precios. Edita los productos desde su ficha.' : 'Administra tu stock asignado, costos y precios; cada cambio se guarda en Supabase.'}</p>
       </div>
       ${adminMode ? '<button class="btn sm" id="quickAddProduct">+ Producto</button>' : '<span class="livePill">Realtime activo</span>'}
     </section>
@@ -159,13 +201,13 @@ function renderInventario() {
       <div class="kpiCard"><span class="lbl">Productos</span><strong>${metrics.count}</strong></div>
       <div class="kpiCard"><span class="lbl">Unidades</span><strong>${metrics.units}</strong></div>
       <div class="kpiCard"><span class="lbl">${seller ? 'Inversión aprox.' : 'Costo stock'}</span><strong>${fmtMoney(seller ? AppState.products.filter(p=>p.status!=='archived').reduce((s,p)=>s+(resellerEffectiveCost(p)*(Number(p.stock)||0)),0) : metrics.costValue)}</strong></div>
-      <div class="kpiCard ${metrics.lowStock ? 'dangerSoft' : ''}"><span class="lbl">Stock bajo</span><strong>${metrics.lowStock}</strong></div>
+      <div class="kpiCard ${!centralStockViewV131()&&metrics.lowStock ? 'dangerSoft' : ''}"><span class="lbl">Stock bajo</span><strong data-nv-stock-low>${centralStockViewV131()?'—':metrics.lowStock}</strong></div>
     </div>
 
     ${seller ? `<div class="formNotice resellerInventoryNotice">Tu precio base es el precio representantes que te entrega el administrador. Agrega transporte/costos operativos, define tu precio unitario y tu precio mayorista, y actualiza tu stock oficial en Supabase.</div>` : ''}
 
     <div class="toolrow enhancedSearch">
-      <input type="text" id="searchInput" placeholder="Buscar por producto, categoría, SKU o descripción..." value="${escapeHtml(_prodSearch)}">
+      <input type="text" id="searchInput" aria-label="Buscar en inventario" placeholder="Buscar producto, SKU o categoría…" value="${escapeHtml(_prodSearch)}">
     </div>
   `;
 
@@ -183,7 +225,6 @@ function renderInventario() {
   } else {
     html += `<div class="invGrid v2Grid">`;
     filtered.forEach(p => {
-      const low = p.stock <= lowThreshold;
       const cost = productCost(p);
       const mPrice = marketPrice(p);
       const rPrice = resellerPrice(p);
@@ -198,7 +239,7 @@ function renderInventario() {
       const localWholesaleMargin = marginAmount(localWholesale, localCost);
       html += `
       <article class="invCard v2ProductCard ${seller ? 'resellerInventoryCard' : ''}" data-id="${p.id}">
-        <div class="invPhoto">${p.photo ? `<img src="${p.photo}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async">` : '<span class="invPhotoFallback">🌿</span>'}</div>
+        <div class="invPhoto">${p.photo ? `<img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async">` : '<span class="invPhotoFallback">🌿</span>'}</div>
         <div class="invBody">
           <div class="productLineTop">
             <span class="categoryBadge">${escapeHtml(p.category || 'General')}</span>
@@ -206,7 +247,7 @@ function renderInventario() {
           </div>
           <div class="invName">${escapeHtml(p.name)}</div>
           ${p.description ? `<div class="invDesc">${escapeHtml(p.description)}</div>` : ''}
-          <span class="pill ${low ? 'low' : 'ok'} stockPill">${low ? '⚠ stock bajo' : 'stock'} · ${p.stock}</span>
+          ${stockBadgeV131(p)}
           ${seller ? `
           <div class="priceMatrix priceMatrix4 resellerPriceMatrix">
             <div><span>Base admin</span><strong>${fmtMoney(rPrice)}</strong></div>
@@ -223,7 +264,7 @@ function renderInventario() {
         </div>
         ${adminMode ? `<div class="invActions">
           <button class="editBtn" data-id="${p.id}">Editar</button>
-          <button class="danger delBtn" data-id="${p.id}">Eliminar</button>
+          <details class="nv121ProductMore"><summary>Más</summary><button type="button" class="danger delBtn" data-id="${p.id}">Eliminar producto</button></details>
         </div>` : `<div class="invActions">
           <button class="editMyInvBtn" data-id="${p.id}">Editar mi inventario</button>
           <button class="sellThisBtn" data-id="${p.id}">Vender</button>
@@ -234,6 +275,7 @@ function renderInventario() {
   }
 
   main.innerHTML = html;
+  refreshInventoryBalanceV131();
   const quickAdd = $('#quickAddProduct');
   if (quickAdd) quickAdd.addEventListener('click', () => openProductForm(null));
   bindStableSearch('#searchInput', '#mainArea .invCard', value => { _prodSearch = value; });
@@ -246,20 +288,19 @@ function renderInventario() {
 function inventoryProductCardHtmlV9(p) {
   const seller = window.isReseller && isReseller();
   const adminMode = !window.isAdmin || isAdmin();
-  const low = Number(p.stock || 0) <= Number(AppState.settings.lowStockThreshold || 0);
   const cost = productCost(p), mPrice = marketPrice(p), rPrice = resellerPrice(p), pPrice = publicPrice(p);
   const localCost = resellerEffectiveCost(p), localUnit = resellerLocalUnitPrice(p), localWholesale = resellerLocalWholesalePrice(p);
   const mMargin = marginPct(mPrice, cost), rMargin = marginPct(rPrice, cost), pMargin = marginPct(pPrice, cost);
   const localUnitMargin = marginAmount(localUnit, localCost), localWholesaleMargin = marginAmount(localWholesale, localCost);
   return `<article class="invCard v2ProductCard ${seller ? 'resellerInventoryCard' : ''}" data-id="${p.id}">
-    <div class="invPhoto">${p.photo ? `<img src="${p.photo}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async">` : '<span class="invPhotoFallback">🌿</span>'}</div>
+    <div class="invPhoto">${p.photo ? `<img src="${escapeHtml(p.photo)}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async">` : '<span class="invPhotoFallback">🌿</span>'}</div>
     <div class="invBody">
       <div class="productLineTop"><span class="categoryBadge">${escapeHtml(p.category || 'General')}</span>${p.sku ? `<span class="skuBadge">${escapeHtml(p.sku)}</span>` : ''}</div>
       <div class="invName">${escapeHtml(p.name)}</div>${p.description ? `<div class="invDesc">${escapeHtml(p.description)}</div>` : ''}
-      <span class="pill ${low ? 'low' : 'ok'} stockPill">${low ? '⚠ stock bajo' : 'stock'} · ${p.stock}</span>
+      ${stockBadgeV131(p)}
       ${seller ? `<div class="priceMatrix priceMatrix4 resellerPriceMatrix"><div><span>Base admin</span><strong>${fmtMoney(rPrice)}</strong></div><div><span>+ Envío/costos</span><strong>${fmtMoney(resellerAdditionalCost(p))}</strong></div><div><span>Mi unitario</span><strong>${fmtMoney(localUnit)}</strong><small>${fmtMoney(localUnitMargin)}</small></div><div><span>Mi mayorista</span><strong>${fmtMoney(localWholesale)}</strong><small>${fmtMoney(localWholesaleMargin)}</small></div></div>` : `<div class="priceMatrix priceMatrix4"><div><span>Costo</span><strong>${fmtMoney(cost)}</strong></div><div><span>Mayorista</span><strong>${fmtMoney(mPrice)}</strong><small>${mMargin >= 0 ? '+' : ''}${mMargin.toFixed(0)}%</small></div><div><span>Represent.</span><strong>${fmtMoney(rPrice)}</strong><small>${rMargin >= 0 ? '+' : ''}${rMargin.toFixed(0)}%</small></div><div><span>Público</span><strong>${fmtMoney(pPrice)}</strong><small>${pMargin >= 0 ? '+' : ''}${pMargin.toFixed(0)}%</small></div></div>`}
     </div>
-    ${adminMode ? `<div class="invActions"><button class="editBtn" data-id="${p.id}">Editar</button><button class="danger delBtn" data-id="${p.id}">Eliminar</button></div>` : `<div class="invActions"><button class="editMyInvBtn" data-id="${p.id}">Editar mi inventario</button><button class="sellThisBtn" data-id="${p.id}">Vender</button></div>`}
+    ${adminMode ? `<div class="invActions"><button class="editBtn" data-id="${p.id}">Editar</button><details class="nv121ProductMore"><summary>Más</summary><button type="button" class="danger delBtn" data-id="${p.id}">Eliminar producto</button></details></div>` : `<div class="invActions"><button class="editMyInvBtn" data-id="${p.id}">Editar mi inventario</button><button class="sellThisBtn" data-id="${p.id}">Vender</button></div>`}
   </article>`;
 }
 
@@ -282,7 +323,7 @@ function patchInventoryProductV9(context = {}) {
   if (!id) return false;
   const existing = grid.querySelector(`.invCard[data-id="${CSS.escape(id)}"]`);
   const product = (AppState.products || []).find(p => String(p.id) === id);
-  if (!product || product.status === 'archived') { existing?.remove(); return true; }
+  if (!product || product.status === 'archived') { existing?.remove(); refreshInventoryBalanceV131(); return true; }
   const holder = document.createElement('div');
   holder.innerHTML = inventoryProductCardHtmlV9(product);
   const card = holder.firstElementChild;
@@ -297,7 +338,8 @@ function patchInventoryProductV9(context = {}) {
   const values = document.querySelectorAll('#mainArea .inventoryKpis .kpiCard strong');
   if (values[0]) values[0].textContent = metrics.count;
   if (values[1]) values[1].textContent = metrics.units;
-  if (values[3]) values[3].textContent = metrics.lowStock;
+  if (values[3]&&!centralStockViewV131()) values[3].textContent = metrics.lowStock;
+  refreshInventoryBalanceV131();
   return true;
 }
 window.patchInventoryProductV9 = patchInventoryProductV9;
@@ -342,7 +384,7 @@ function openProductForm(id) {
           <span class="ic" style="display:block;text-align:center;">📷</span>
           <span style="display:block;text-align:center;">Elegir y encuadrar fotografía</span>
         </span>
-        <img id="photoPreview" src="${p && p.photo ? p.photo : ''}" alt="" class="${p && p.photo ? '' : 'hidden'}">
+        <img id="photoPreview" src="${escapeHtml(p && p.photo ? p.photo : '')}" alt="" class="${p && p.photo ? '' : 'hidden'}">
       </label>
       <div class="v7PhotoActions">
         <button type="button" class="btn ghost sm" id="reframeProductPhoto" ${p && p.photo ? '' : 'disabled'}>Reencuadrar foto</button>
@@ -670,7 +712,7 @@ function openResellerProductForm(id) {
     <h2>Mi inventario <span class="x" id="closeSheet">✕</span></h2>
     <div class="formNotice">Edita tu stock personal, transporte/costos operativos y precios de venta. Todo se guarda en Supabase y se refleja automáticamente en tus dispositivos.</div>
     <div class="resellerProductHeader">
-      <div class="thumb">${p.photo ? `<img src="${p.photo}" alt="" loading="lazy" decoding="async" >` : '🌿'}</div>
+      <div class="thumb">${p.photo ? `<img src="${escapeHtml(p.photo)}" alt="" loading="lazy" decoding="async" >` : '🌿'}</div>
       <div><strong>${escapeHtml(p.name)}</strong><small>${escapeHtml(p.category || 'General')}</small></div>
     </div>
     <div class="field-row">
