@@ -77,7 +77,10 @@
     if(mode==='external')return engineState.responseVerified?'Motor conectado':'Motor por verificar';
     if(mode==='checking')return 'Comprobando motor';
     if(mode==='unavailable')return 'Motor no disponible';
-    return geminiIntentAllowedV1322()?'Motor local · Gemini opcional':'Modo local · Sin motor externo';
+    if(!geminiIntentAllowedV1322())return 'Modo local · Sin motor externo';
+    const now=Date.now();
+    const verified=readConversation().some(entry=>entry.role==='assistant'&&now-entry.at>=0&&now-entry.at<86400000&&String(entry.response?.diagnostic||'').startsWith('Interpretado por Gemini:'));
+    return verified?'Gemini conectado · Motor local':'Gemini por verificar · Motor local';
   }
   function engineClass(mode=engineState.mode){ return mode==='external'?(engineState.responseVerified?'online':'checking'):mode==='checking'?'checking':mode==='unavailable'?'warning':'local'; }
   function getSupabaseForAI(){ try { return window.getSupabaseClient ? getSupabaseClient() : null; } catch(_) { return null; } }
@@ -1501,6 +1504,25 @@
   function autoGrowComposerV831(input){
     if(!input)return;input.style.height='auto';input.style.height=`${Math.min(124,Math.max(46,input.scrollHeight))}px`;
   }
+  function isClientCountQuestionV1322(question){
+    return /^(?:(?:quiero saber|necesito saber|dime|decime|indicame)\s+)?(?:cuant[oa]s client(?:es|as)(?: (?:registrad[oa]s|en total))?(?: (?:tengo|tenemos|hay|estan registrad[oa]s))?(?: (?:registrad[oa]s|en total))?|(?:dame |muestra(?:me)? )?(?:el )?total de client(?:es|as)(?: registrad[oa]s)?)[.!?]*$/.test(question.replace(/^[¿¡]\s*/, '').replace(/\s+/g,' '));
+  }
+  async function countClientsInSupabaseV1322(localOnly=false){
+    const fallback={title:'Total de clientes sin verificar',body:'No pude comprobar el total en Supabase. Prefiero no mostrar un número sin verificar.',engine:'unverified',readOnlyQuery:true,action:{tab:'clientes',label:'Abrir Clientes'}};
+    const uid=window.AppState?.session?.onlineUserId;
+    if(localOnly||!navigator.onLine||!uid||!adminAllowed())return fallback;
+    const sb=getSupabaseForAI();
+    if(!sb?.auth?.getSession||!sb?.from)return fallback;
+    try {
+      const auth=await withTimeout(sb.auth.getSession(),3000);
+      if(auth?.error||auth?.data?.session?.user?.id!==uid||window.AppState?.session?.onlineUserId!==uid||!adminAllowed())return fallback;
+      const result=await withTimeout(sb.from('clients').select('id',{count:'exact',head:true}),5500);
+      if(result?.error||!Number.isSafeInteger(result?.count)||result.count<0||window.AppState?.session?.onlineUserId!==uid||!adminAllowed())return fallback;
+      const checked=new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date());
+      return {title:'Total de clientes',body:'Tenés <b>'+new Intl.NumberFormat('es-BO').format(result.count)+'</b> '+(result.count===1?'cliente registrado.':'clientes registrados.'),engine:'supabase',readOnlyQuery:true,diagnostic:'Consultado en Supabase a las '+checked+' (hora de Bolivia).',action:{tab:'clientes',label:'Abrir Clientes'}};
+    } catch(_){return fallback;}
+  }
+
   async function ask(question, options={}){
     resetAiCalcMemoV9();
     const input=document.getElementById('nvAiInput');
@@ -1511,6 +1533,7 @@
     const lookupText=q.replace(/^(?:(?:ya|bueno|a ver|pepe|por favor)\s*[,;:]\s*|[¿¡])+\s*/i,'')
       .replace(/(?:\s*[,;]\s*|\s+[¿])(?:¿?no\??|por favor)[.!?\s]*$/i,'').replace(/[,;]+$/,'').trim();
     const lookup=lookupText.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    const clientCountLookup=isClientCountQuestionV1322(lookup);
     const clientLookup=/^(?:clientes?\b|clientas?\b|(?:quiero (?:buscar|encontrar)|busca(?:r|me)?)\s+)/.test(lookup)
       ||/^(?:muestra(?:me)?|lista|dame)\b.*\b(?:clientes?|clientas?)\b/.test(lookup);
     const bareName=lookupText.match(/^(?:busca(?:r|me)?|quiero (?:buscar|encontrar))\s+(?:a\s+)?([\p{L}][\p{L}\p{M}' -]{1,75})$/iu)?.[1];
@@ -1599,14 +1622,16 @@
       const readinessLookup=/^(?:que (?:pedidos (?:mayoristas )?)?(?:puedo|podemos) (?:entregar|completar)(?: hoy)?(?: con (?:mi |el )?(?:stock|inventario)(?: actual)?)?|(?:cuales|cuantos) pedidos (?:mayoristas )?(?:puedo entregar|tienen stock|puedo completar)(?: hoy)?|pedidos (?:mayoristas )?(?:listos para entregar|que puedo entregar))[?.!]*$/.test(lookup);
       const prioritiesLookup=/^(?:que (?:debo|tengo que|me conviene) (?:atender|hacer|revisar) primero(?: hoy)?|que priorizo(?: hoy)?|prioridades (?:del negocio|de hoy)|que es prioritario hoy)[?.!]*$/.test(lookup);
       const expandedRead=/\b(?:como (?:esta|va|marcha) (?:mi |el )?negocio|resumen (?:del|de mi) negocio|panorama del negocio|inventario completo|reponer|quienes me deben|cuanto cuesta|cuanto vale|precio(?:s)? (?:publico |mayorista |revendedor )?(?:de|del|de la))\b/.test(lookup);
-      const needsVerifiedRead=expandedRead||clientLookup||periodSales||pendingWholesale||stockLookup||collectLookup||readinessLookup||prioritiesLookup;
+      const needsVerifiedRead=clientCountLookup||expandedRead||clientLookup||periodSales||pendingWholesale||stockLookup||collectLookup||readinessLookup||prioritiesLookup;
       const deterministic=!needsVerifiedRead&&mode==='operate'?directorOperationalResponseV830(q):null;
       let live=null, attemptedLive=false;
-      if(!options.localOnly&&!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
+      if(!clientCountLookup&&!options.localOnly&&!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
         try{live=await withTimeout(window.nv12AskBusinessV131(readinessLookup?'¿Qué pedidos puedo entregar hoy?':queryText),window.NATURA_ONLINE_CONFIG?.agentGeminiIntentEnabled===true||periodSales&&/\bcobrar\b/.test(lookup)?16500:10000);}
         catch(_){attemptedLive=true;}
       }
-      if(live&&live.intent!=='unsupported'&&typeof live.answer==='string'){
+      if(clientCountLookup){
+        response=await countClientsInSupabaseV1322(options.localOnly===true);
+      } else if(live&&live.intent!=='unsupported'&&typeof live.answer==='string'){
         const verified=live.source==='supabase'&&typeof live.checked_at==='string'&&Number.isFinite(Date.parse(live.checked_at));
         const titles={multi_read:'Consulta combinada',business_overview:'Panorama del negocio',inventory_overview:'Inventario disponible',product_price:'Precios por producto',business_priorities:'Qué atender primero',delivery_readiness:'Qué pedidos podés entregar',sales_and_receivables:'Ventas y cobranzas',sales_today:verifiedSalesTitleV131(live.period),low_stock:'Stock bajo',product_stock:'Stock por producto',wholesale_pending:'Pedidos por entregar',receivables_open:'Por cobrar',client_search:'Clientes',clarify:'Necesito un detalle'};
         const checked=verified?new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(live.checked_at)):'';
@@ -1656,6 +1681,7 @@
       const evidence=window.NVCoreSyncEvidence;
       if(!response.readOnlyQuery&&!response.clarification&&(!navigator.onLine||!evidence||evidence.userId!==window.AppState?.session?.userId||Date.now()-evidence.confirmedAt>300000)){response.diagnostic=[response.diagnostic,'La copia local no tiene sincronización central reciente confirmada. Verifica los importes antes de operar.'].filter(Boolean).join(' ');}
       addEntry({role:'assistant',response,requestId,at:Date.now()});
+      if(live?.interpreter==='gemini')updateEngineUI();
       renderThreadPanelV825();
       const primaryWork=response.operationalReady&&response.proposals?.[0]?response.proposals[0]:null;
       if(primaryWork)setTimeout(()=>{if(String(window.AppState?.currentTab)==='asistente-ia')openActionReview(primaryWork);},240);
