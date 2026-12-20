@@ -2,7 +2,7 @@
 
 (() => {
   const CURRENT_VERSION = '13.2.2';
-  const BUILD_ID = CURRENT_VERSION;
+  const BUILD_ID = CURRENT_VERSION + ' · chat 2';
   const UPDATE_DIAG_KEY = 'nv833-update-diagnostics';
   const RELOAD_GUARD_KEY = 'nv833-controller-reload';
   let registration = null;
