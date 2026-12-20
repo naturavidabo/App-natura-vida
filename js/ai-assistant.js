@@ -535,7 +535,22 @@
   function businessEvaluationV832(){
     return memoAiCalcV9('business-evaluation',()=>{
     const st=salesStats(30),ss=stockStats(),rs=receivableStats(),cs=clientStats(),health=productCommercialHealthV832();
-    const marginScore=Math.max(0,Math.min(100,st.margin?st.margin/30*100:50));const inventoryScore=Math.max(0,100-ss.critical.length*12-ss.negative.length*30);const collectionBase=rs.total>0?Math.max(0,100-(rs.overdue.reduce((a,x)=>a+Number(x.balance||0),0)/Math.max(rs.total,1))*100):100;const customerScore=Math.max(0,100-(cs.total?cs.inactive.length/cs.total*100:0));const productionRisk=health.filter(x=>x.coverage<=7&&x.suggested>0).length;const productionScore=Math.max(0,100-productionRisk*12);const salesScore=st.rows.length?Math.min(100,55+Math.log10(st.rows.length+1)*25):35;const personnelScore=personnelScoreV835();const dimensions=[['Ventas',salesScore],['Margen',marginScore],['Inventario',inventoryScore],['Cobranzas',collectionBase],['Clientes',customerScore],['Producción',productionScore],['Personal',personnelScore]].map(([name,value])=>({name,score:Math.round(Number(value))}));const score=Math.round(dimensions.reduce((sum,x)=>sum+x.score,0)/dimensions.length);return {score,label:score>=85?'Sólido':score>=70?'Estable':score>=55?'En observación':'Prioridad alta',dimensions,note:'Indicador operativo interno; no sustituye una auditoría financiera.'};
+    const marginScore=Math.max(0,Math.min(100,st.margin?st.margin/30*100:50));const inventoryScore=Math.max(0,100-ss.critical.length*12-ss.negative.length*30);const collectionBase=rs.total>0?Math.max(0,100-(rs.overdue.reduce((a,x)=>a+Number(x.balance||0),0)/Math.max(rs.total,1))*100):100;const customerScore=Math.max(0,100-(cs.total?cs.inactive.length/cs.total*100:0));const productionRisk=health.filter(x=>x.coverage<=7&&x.suggested>0).length;const productionScore=Math.max(0,100-productionRisk*12);const salesScore=st.rows.length?Math.min(100,55+Math.log10(st.rows.length+1)*25):35;const personnelScore=personnelScoreV835();const dimensions=[['Ventas',salesScore],['Margen',marginScore],['Inventario',inventoryScore],['Cobranzas',collectionBase],['Clientes',customerScore],['Producción',productionScore],['Personal',personnelScore]].map(([name,value])=>({name,score:Math.round(Number(value))}));const score=Math.round(dimensions.reduce((sum,x)=>sum+x.score,0)/dimensions.length);const number=new Intl.NumberFormat('es-BO',{maximumFractionDigits:1});
+    const item=(n,singular,plural)=>number.format(n)+' '+(n===1?singular:plural);
+    const overdueBalance=rs.overdue.reduce((a,x)=>a+Number(x.balance||0),0);
+    const tasks=readControlTasksV832();
+    const overdueTasks=taskOverviewV834().overdue.length;
+    const details={
+      'Ventas':st.rows.length?item(st.rows.length,'venta registrada','ventas registradas')+' en 30 días.':'No hay ventas registradas en los últimos 30 días.',
+      'Margen':st.margin?'Margen estimado: '+number.format(st.margin)+'%. La referencia del panel es 30%.':'El cálculo no tiene un margen distinto de cero para evaluar; usa una nota de referencia.',
+      'Inventario':[ss.negative.length?item(ss.negative.length,'producto con stock negativo','productos con stock negativo'):'',ss.critical.length?item(ss.critical.length,'producto con stock crítico','productos con stock crítico'):''].filter(Boolean).join(' y ')+'.',
+      'Cobranzas':item(rs.overdue.length,'cuenta vencida','cuentas vencidas')+' por '+money(overdueBalance)+'.',
+      'Clientes':item(cs.inactive.length,'cliente sin movimiento','clientes sin movimiento')+' en los últimos 30 días.',
+      'Producción':item(productionRisk,'producto','productos')+' con cobertura estimada de hasta 7 días y reposición sugerida.',
+      'Personal':tasks.length?item(tasks.filter(x=>x.status==='completed').length,'tarea completada','tareas completadas')+' de '+number.format(tasks.length)+(overdueTasks?'; '+item(overdueTasks,'tarea vencida','tareas vencidas'):'')+'.':'No hay tareas registradas; el panel usa una nota de referencia.'
+    };
+    const review=dimensions.filter(x=>x.score<100).sort((a,b)=>a.score-b.score).slice(0,2).map(x=>({name:x.name,detail:details[x.name]}));
+    return {score,label:score>=85?'Sólido':score>=70?'Estable':score>=55?'En observación':'Prioridad alta',dimensions,review,note:'Indicador operativo interno; no sustituye una auditoría financiera.'};
     });
   }
   function taskOverviewV834(){
@@ -1692,6 +1707,10 @@
     }
   }
 
+  function renderHealthReviewV1322(){
+    const review=businessEvaluationV832().review||[];
+    return review.length?'Qué baja la nota: '+review.map(x=>x.name+' · '+x.detail).join(' '):'Ningún área baja la nota según los datos disponibles.';
+  }
   function statsSnapshot(){
     const st=salesStats(30),cs=clientStats(),ss=stockStats();
     return {st,cs,ss};
@@ -1702,6 +1721,7 @@
     if(ctxLabel) ctxLabel.textContent=assistantContext.label;
     const values={nvAiStatSales:money(st.revenue),nvAiStatProfit:money(st.profit),nvAiStatStock:ss.critical.length,nvAiStatFollow:cs.inactive.length,nvAiStatHealthV832:`${businessEvaluationV832().score}/100`,nvAiStatTasksV832:readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length};
     Object.entries(values).forEach(([id,value])=>{ const el=document.getElementById(id); if(el) el.textContent=String(value); });
+    const healthReview=document.getElementById('nvAiHealthReviewV1322');if(healthReview)healthReview.textContent=renderHealthReviewV1322();
   }
   function renderRecommendations(){
     updateControlIndicatorsV832();
@@ -1722,7 +1742,7 @@
           <dialog class="nvAiToolsDialogV131" id="nvAiToolsDialogV131" aria-labelledby="nvAiToolsTitleV131">
             <div class="nvAiToolsHeadV131"><h2 id="nvAiToolsTitleV131">Panel gerencial</h2><button type="button" id="nvAiCloseToolsV131" aria-label="Cerrar herramientas">✕</button></div>
             
-          <section class="nvAiDashboardV824" id="nvAiDashboardV824"><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b></div><div><small>Seguimientos</small><b id="nvAiStatFollow">${cs.inactive.length}</b></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
+          <section class="nvAiDashboardV824" id="nvAiDashboardV824"><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b></div><div><small>Seguimientos</small><b id="nvAiStatFollow">${cs.inactive.length}</b></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b><small id="nvAiHealthReviewV1322" style="display:block;white-space:normal;line-height:1.4">${esc(renderHealthReviewV1322())}</small></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
           <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos mayoristas están por entregar?">Pedidos</button></div>
           </dialog>
           <button type="button" id="nvAiInboxNoticeV131" class="btn outline nvAiInboxNoticeV131" hidden></button><div class="nvAiFeed" id="nvAiFeed" aria-live="polite"></div><button type="button" class="nvAiJumpLatestV824" id="nvAiJumpLatestV824" aria-label="Ir al mensaje más reciente">↓</button>
