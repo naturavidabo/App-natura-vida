@@ -1,6 +1,6 @@
 // NATURA VIDA V13.2.2 — Director Administrativo Inteligente y sesión persistente.
 const VERSION = 'natura-vida-v13-2-2';
-const APP_CACHE = 'nv-app-shell-v13-2-2-panel-directo';
+const APP_CACHE = 'nv-app-shell-v13-2-2-detalle-salud';
 const IMAGE_CACHE = 'nv-images-public-v13-2-0';
 const RUNTIME_CACHE = 'nv-runtime-v13-2-2';
 const IMAGE_CACHE_LIMIT = 160;
