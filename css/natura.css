@@ -3413,7 +3413,10 @@ dialog.nvWhatsAppChoiceV131{width:min(calc(100% - 30px),350px);color:var(--nv10-
 #mainArea:has(>.nvAiChatFirstV131){padding-bottom:0}
 /* Keep the chat header and composer anchored; only the feed scrolls. */
 html:has(#mainArea>.nvAiChatFirstV131),body:has(#mainArea>.nvAiChatFirstV131){overflow-y:hidden;overscroll-behavior-y:none}
-#mainArea:has(>.nvAiChatFirstV131){min-height:0;overflow:hidden}
+/* The chat already reserves the fixed bottom bar in fitChat; do not add page padding too. */
+body.nv10:has(#mainArea>.nvAiChatFirstV131){padding-bottom:0}
+body.nv10 #app:has(>#mainArea>.nvAiChatFirstV131){min-height:0;overflow:clip}
+body.nv10 #mainArea:has(>.nvAiChatFirstV131){min-height:0;margin-block:0;padding-bottom:0;flex:0 0 auto;overflow:clip}
 .nvAiChatFirstV131 .nvAiFeed{touch-action:pan-y}
 .nvAiChatFirstV131 .nvAiChatHeadV131{display:grid;grid-template-columns:36px minmax(0,1fr) 49px 36px 36px;align-items:center;gap:5px;padding:3px 0 8px;flex:0 0 auto}
 .nvAiChatFirstV131 .nvAiChatHeadV131 button{width:100%;min-height:42px;padding:0;border:1px solid #deebe1;border-radius:12px;background:#f4faf5;color:#175238;font-size:1.15rem}
