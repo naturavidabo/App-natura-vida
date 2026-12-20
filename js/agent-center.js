@@ -50,6 +50,13 @@
   }
   return '';
  }
+ // Normalize a quantity stated before “el stock” into the existing server grammar.
+ function normalizeStockInstruction(question){
+  const original=String(question||'');
+  if(original.length>500)return original;
+  const match=instructionText(original).match(new RegExp('^('+incrementVerb+') (\\d+|[a-z]+(?: y [a-z]+)?)(?: unidad(?:es)?| frasco(?:s)?)? el stock (?:del|de la|de) (.+)$'));
+  return match&&quantityStart.test(match[2])?'Agrega '+match[2]+' unidades al stock de '+match[3]:original;
+ }
  async function syncResult(d){try{await window.syncCloudProductByIdV9?.(d.product_id);if(d.kind==='stock'&&typeof syncGenericCloudStoreToLocalV9==='function')await syncGenericCloudStoreToLocalV9('inventoryMovements');}catch(_){return false;}return true;}
  function ensureDialog(){const d=el('dialog');d.className='nv121Dialog';document.body.append(d);return d;}
  function showCommand(q='',direct=null,onCommitted=null){
@@ -78,7 +85,7 @@
    status.textContent='Verificando el producto y su stock en Supabase. Todavía no se guardó nada.';
    const currentDialog=()=>current===generation&&d.open&&status.isConnected&&actor()===sessionActor&&!readPending();
    try{
-    const r=await call('admin',{action:'propose_command',question,selected_id:selectedId});
+    const r=await call('admin',{action:'propose_command',question:normalizeStockInstruction(question),selected_id:selectedId});
     if(!currentDialog())return;
     if(r.draft){renderDraft(r.draft,r.can_apply!==false);return;}
     status.textContent=r.question||'No encontré una operación que pueda preparar. Revisa el nombre del producto.';
