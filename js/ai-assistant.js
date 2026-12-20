@@ -1715,7 +1715,7 @@
     const {st,cs,ss}=statsSnapshot();
     const main=document.getElementById('mainArea');
     main.innerHTML=`<section class="nvAiPage nvAiPageV825 nvAiChatFirstV131">
-      <header class="nvAiHead nvAiChatHeadV131"><button id="nvAiBack" type="button" aria-label="Volver">‹</button><div class="nvAiChatTitleV131"><h1>Asistente Natura</h1><small id="nvAiChatEngineV131">${esc(engineLabel())}</small></div><button id="nvAiChatsTopV131" type="button" aria-label="Chats" title="Chats">Chats</button><button id="nvAiNewV824" type="button" aria-label="Nuevo chat" title="Nuevo chat">＋</button><button id="nvAiToolsV131" type="button" aria-label="Panel gerencial" title="Panel gerencial" aria-haspopup="dialog">Panel</button></header>
+      <header class="nvAiHead nvAiChatHeadV131"><button id="nvAiBack" type="button" aria-label="Volver">‹</button><div class="nvAiChatTitleV131"><h1>Asistente Natura</h1><small id="nvAiChatEngineV131">${esc(engineLabel())}</small></div><button id="nvAiChatsTopV131" type="button" aria-label="Chats" title="Chats">Chats</button><button id="nvAiNewV824" type="button" aria-label="Nuevo chat" title="Nuevo chat">＋</button><button id="nvAiToolsV131" type="button" style="font-size:.72rem;font-weight:800" aria-label="Panel gerencial" title="Panel gerencial" aria-haspopup="dialog">Panel</button></header>
       <div class="nvAiWorkspaceV825">
         <aside class="nvAiThreadPanelV825" id="nvAiThreadPanelV825" aria-label="Conversaciones del asistente"></aside>
         <div class="nvAiChatColumnV825" aria-label="Chat con el asistente">
