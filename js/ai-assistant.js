@@ -1636,7 +1636,8 @@
     try{
       let response;
       const mode=options.localOnly?'analyze':effectiveDirectorModeV830(q);
-      const mayUseExternal=!options.localOnly&&externalEngineAllowed();
+      const financialEstimate=window.NV133Finance?.answer(q);
+      const mayUseExternal=!options.localOnly&&externalEngineAllowed()&&!financialEstimate;
       const periodSales=/\b(?:ventas?|vendi|vendimos|vendio)\b/.test(lookup)&&/\b(?:hoy|ayer|esta semana|este mes)\b/.test(lookup);
       const pendingWholesale=/\bpedidos?\b/.test(lookup)&&/\bmayoristas?\b/.test(lookup)&&/\b(?:por entregar|pendientes?)\b/.test(lookup)&&!/\b(?:crea|creame|confirma|confirmame|registra|registrame|entrega|entregame|cancela|cancelame|anula|anulame|edita|editame|modifica|modificame|cambia|cambiame|prepara|preparame|cobra|cobrame|despacha|despachame)\b/.test(lookup);
       const stockLookup=Boolean(options.stockLookup)||/^(?:(?:cuanto|cuantos|cuantas|que|dame|decime|consulta|ver|muestra)\b.*\b(?:stock|existencias|inventario)\b|(?:stock|existencias|inventario)\b)/.test(lookup)&&!window.nv12IsInventoryCommand?.(q);
@@ -1647,11 +1648,13 @@
       const needsVerifiedRead=clientCountLookup||expandedRead||clientLookup||periodSales||pendingWholesale||stockLookup||collectLookup||readinessLookup||prioritiesLookup;
       const deterministic=!needsVerifiedRead&&mode==='operate'?directorOperationalResponseV830(q):null;
       let live=null, attemptedLive=false;
-      if(!clientCountLookup&&!options.localOnly&&!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
+      if(!financialEstimate&&!clientCountLookup&&!options.localOnly&&!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
         try{live=await withTimeout(window.nv12AskBusinessV131(readinessLookup?'¿Qué pedidos puedo entregar hoy?':queryText),window.NATURA_ONLINE_CONFIG?.agentGeminiIntentEnabled===true||periodSales&&/\bcobrar\b/.test(lookup)?16500:10000);}
         catch(_){attemptedLive=true;}
       }
-      if(clientCountLookup){
+      if(financialEstimate){
+        response={...financialEstimate,body:esc(financialEstimate.body),action:{tab:'egresos',label:'Abrir Finanzas'}};
+      } else if(clientCountLookup){
         response=await countClientsInSupabaseV1322(options.localOnly===true);
       } else if(live&&live.intent!=='unsupported'&&typeof live.answer==='string'){
         const verified=live.source==='supabase'&&typeof live.checked_at==='string'&&Number.isFinite(Date.parse(live.checked_at));

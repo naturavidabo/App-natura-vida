@@ -62,11 +62,12 @@
     const byCat=EXPENSE_CATEGORIES.map(cat=>({cat,total:roundBs(expenses.filter(e=>e.category===cat).reduce((s,e)=>s+Number(e.totalCost||0),0))})).filter(x=>x.total>0);
     $('#mainArea').innerHTML=`
       <section class="v7PageHead"><span class="v7Eyebrow">Flujo de dinero</span><h1>Finanzas y egresos</h1><p>Consulta compras de insumos registradas desde Producción y añade otros gastos operativos para estimar el balance.</p></section>
-      <section class="v7MetricGrid compact"><article class="v7MetricCard"><span>Ingresos mes</span><strong>${fmtMoney(income)}</strong></article><article class="v7MetricCard"><span>Egresos mes</span><strong>${fmtMoney(out)}</strong></article><article class="v7MetricCard primary"><span>Balance básico</span><strong>${fmtMoney(income-out)}</strong></article></section>
-      <div class="toolrow"><button class="btn" id="newExpenseV725">+ Registrar egreso</button></div>
+      <section class="v7MetricGrid compact"><article class="v7MetricCard"><span>Ventas del mes</span><strong>${fmtMoney(income)}</strong></article><article class="v7MetricCard"><span>Egresos mes</span><strong>${fmtMoney(out)}</strong></article><article class="v7MetricCard primary"><span>Ventas menos egresos</span><strong>${fmtMoney(income-out)}</strong></article></section>
+      <div class="toolrow"><button class="btn" id="newExpenseV725">+ Registrar egreso</button>${isAdmin()?'<button type="button" class="btn outline" id="nv133FinancialOverview">Gráficos financieros</button>':''}</div>
       ${byCat.length?`<section class="v7Panel"><div class="v7PanelHead"><div><span class="v7Eyebrow">Resumen por categoría</span><h2>Gastos registrados</h2></div></div>${byCat.map(x=>`<div class="priceLine"><span>${escapeHtml(x.cat)}</span><b>${fmtMoney(x.total)}</b></div>`).join('')}</section>`:''}
       <section class="v7HistoryList">${expenses.map(e=>`<article class="v7HistoryCard"><span><strong>${escapeHtml(e.name||e.category)}</strong><small>${escapeHtml(e.category)} · ${fmtDate(e.date)}</small><small>${Number(e.yieldQty||0)>0?`Costo unitario: ${fmtMoney(expenseUnitCostV725(e))} por ${escapeHtml(e.yieldUnit||e.unit||'u.')}`:''}</small>${e.note?`<small>${escapeHtml(e.note)}</small>`:''}</span><span><b>${fmtMoney(e.totalCost)}</b><small>${escapeHtml(e.quantity?`${e.quantity} ${e.unit||''}`:'egreso')}</small></span></article>`).join('')||`<div class="v7Empty"><span>📒</span><h3>Sin egresos registrados</h3><p>Toca + para registrar materia prima, frascos, etiquetas o gastos operativos.</p></div>`}</section>`;
     $('#newExpenseV725').addEventListener('click',openExpenseFormV725);
+    $('#nv133FinancialOverview')?.addEventListener('click',()=>window.NV133Finance?.open());
   }
 
   function openExpenseFormV725(){

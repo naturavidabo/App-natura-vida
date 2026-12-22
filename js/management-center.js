@@ -43,13 +43,15 @@
       { id: 'personal', category: 'personal', icon: '🧑‍🌾', title: (window.canManageTeamV800&&canManageTeamV800()) ? 'Personal y funciones' : 'Mi trabajo', subtitle: (window.canManageTeamV800&&canManageTeamV800()) ? 'Equipo, tareas, asistencia y mano de obra' : 'Tareas, asistencia y actividad asignada', tab: 'personal', anyPermissions: ['workforce:manage','tasks:own','attendance:own'], adminAlso: true },
       { id: 'roles-estructura', category: 'personal', icon: '🪪', title: 'Roles y estructura funcional', subtitle: 'Función, región, responsable, proveedor y herramientas', tab: 'roles-estructura', customVisible: () => canTeam },
 
-      { id: 'finanzas', category: 'finanzas', icon: '📒', title: 'Finanzas y egresos', subtitle: 'Gastos, ingresos y balance básico', tab: 'egresos', anyPermissions: ['finance:operate'], adminAlso: true },
+      { id: 'finanzas', category: 'finanzas', icon: '📒', title: 'Finanzas y egresos', subtitle: 'Ventas, egresos y gráficos financieros', tab: 'egresos', anyPermissions: ['finance:operate'], adminAlso: true },
       { id: 'cobros-finanzas', category: 'finanzas', icon: '💳', title: 'Cobranzas', subtitle: 'Estados de cuenta y documentos de cobro', tab: 'por-cobrar', permission: 'receivables:manage' },
       { id: 'rendicion-caja', category: 'finanzas', icon: '💵', title: AppState.session?.commercialRole==='field_seller'?'Mi rendición de caja':'Rendiciones de vendedores', subtitle: 'Efectivo bajo custodia, cobros digitales y entrega de dinero', tab: 'rendicion-caja', customVisible: () => AppState.session?.commercialRole==='field_seller' || isAdminUser || (window.canManageTeamV800&&canManageTeamV800()) },
 
       { id: 'perfil', category: 'administracion', icon: '👤', title: 'Mi perfil, función y QR', subtitle: 'Identidad, rol, datos comerciales y cobros', tab: 'perfil', always: true },
       { id: 'ajustes', category: 'administracion', icon: '⚙️', title: 'Configuración del negocio', subtitle: 'Marca, contacto y parámetros', tab: 'ajustes', adminOnly: true },
       { id: 'asistente-ia', category: 'administracion', icon: '<span class="nvAiMenuFace" aria-hidden="true"></span>', title: 'IA y canales', subtitle: 'Órdenes, análisis, WhatsApp, tienda y conectores', tab: 'centro-inteligente', adminOnly: true },
+      { id: 'instalar-app', category: 'administracion', icon: '📲', title: 'Instalar aplicación', subtitle: 'Acceso directo en tu dispositivo', handler: () => window.NVInstall?.show(), always: true },
+      { id: 'compartir-app', category: 'administracion', icon: '🔗', title: 'Compartir aplicación', subtitle: 'Enviar enlace oficial', handler: () => window.NVInstall?.share(), always: true },
       { id: 'actualizaciones', category: 'administracion', icon: '🔄', title: 'Actualizaciones', subtitle: 'Versión, revisión y recarga segura', handler: () => window.openUpdateCenter ? openUpdateCenter() : showToast('El módulo de actualización no está disponible.', 'error'), always: true },
       { id: 'bandeja', category: 'administracion', icon: '🔔', title: 'Bandeja y actividad', subtitle: 'Avisos, aprobaciones y comprobantes', handler: () => openInboxPanel(), always: true }
     ];

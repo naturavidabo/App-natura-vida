@@ -41,14 +41,7 @@
     catch(_){window.showToast?.('No se pudo cargar el Asistente IA. Revisa tu conexión.','error');}
   }
   function cloudFace(size=34){
-    return `<svg width="${size}" height="${size}" viewBox="0 0 44 44" aria-hidden="true" focusable="false"><g class="nvAiCloudFloat">
-    <path d="M11 32c-5 0-8-3-8-7.1 0-4 3-7 7-7.3C10.2 11 14.6 7 20 7c4.6 0 8.4 2.7 10 6.8 5.7-.7 11 3.1 11 8.7 0 5.3-3.5 9.5-9.4 9.5z" fill="#f5fff0" stroke="#246847" stroke-width="1.8" stroke-linejoin="round"/>
-    <path d="M13 14q1.5-3.5 6-4" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
-    <ellipse class="nvAiCloudEye" cx="16" cy="21" rx="1.9" ry="2.2" fill="#183f2e"/><ellipse class="nvAiCloudEye" cx="28" cy="21" rx="1.9" ry="2.2" fill="#183f2e"/>
-    <circle cx="10.7" cy="25.1" r="2.1" fill="#f7c2a8"/><circle cx="33.3" cy="25.1" r="2.1" fill="#f7c2a8"/>
-    <path d="M18.6 25.1q3.4 3.8 6.8 0" fill="none" stroke="#1f573a" stroke-width="1.65" stroke-linecap="round"/>
-    <path class="nvAiCloudSpark" d="M36 5v8m-4-4h8" fill="none" stroke="#a06a25" stroke-width="1.4" stroke-linecap="round"/>
-    </g></svg>`;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g class="nvAiCloudFloat"><circle cx="32" cy="32" r="30" fill="#ccefdc" stroke="#73bd96"/><path d="M32 17V9" stroke="#14764b" stroke-width="3" stroke-linecap="round"/><path d="M32 11Q24 0 45 4Q41 15 32 11" fill="#239b60"/><rect x="9" y="27" width="9" height="16" rx="4" fill="#197d51"/><rect x="46" y="27" width="9" height="16" rx="4" fill="#197d51"/><rect x="14" y="16" width="36" height="38" rx="13" fill="#f5fff8" stroke="#14764b" stroke-width="2"/><rect x="19" y="23" width="26" height="21" rx="8" fill="#075738"/><ellipse class="nvAiCloudEye" cx="26" cy="31" rx="2.5" ry="3.2" fill="#88f6b4"/><ellipse class="nvAiCloudEye" cx="38" cy="31" rx="2.5" ry="3.2" fill="#88f6b4"/><path d="M28 37Q32 41 36 37" fill="none" stroke="#88f6b4" stroke-width="1.8" stroke-linecap="round"/><circle cx="32" cy="49" r="1.8" fill="#197d51"/></g></svg>`;
   }
   window.nvAiCloudFaceV131=cloudFace;
   function installHeaderStyle(){

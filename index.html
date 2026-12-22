@@ -6,14 +6,20 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<title>NATURA VIDA V13.2.2 — Director Administrativo Inteligente</title>
+<title>NATURA VIDA V13.3.0 — Director Administrativo Inteligente</title>
 <meta name="theme-color" content="#064B2E">
 
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/install-assistant.css?v=13.3.0">
+<script src="js/install-assistant.js?v=13.3.0"></script>
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/natura.css?v=13.2.2">
+<link rel="stylesheet" href="css/natura.css?v=13.3.0">
+<link rel="stylesheet" href="css/interface-v133.css?v=13.3.0">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.111.0"></script>
 </head>
 <body class="nv10">
@@ -43,6 +49,7 @@
     </div>
   </header>
 
+  <aside id="nvInstallBanner" aria-label="Instalar Natura Vida Bolivia" hidden><div class="nv-install-main"><img src="icons/icon-192.png" alt="" width="48" height="48"><div class="nv-install-copy"><strong>Instala Natura Vida Bolivia</strong><small id="nvInstallDesc">Accede desde tu pantalla de inicio.</small></div><button id="nvInstallClose" type="button" aria-label="Recordarme en tres días">×</button></div><div class="nv-install-actions"><button id="nvInstallAction" type="button">Cómo instalar</button><button id="nvInstallShare" type="button">Compartir enlace</button></div><p id="nvInstallHelp" role="status" hidden></p><span id="nvInstallShareStatus" aria-live="polite"></span></aside>
   <main id="mainArea">
     <div class="loading">Cargando datos…</div>
   </main>
@@ -85,38 +92,38 @@
     document.getElementById('dateStamp').textContent = d.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
   });
 </script>
-<script src="js/lazy-assets.js?v=13.2.2"></script>
-<script src="js/db.js?v=13.2.2"></script>
-<script src="js/ui-helpers.js?v=13.2.2"></script>
-<script src="js/state.js?v=13.2.2"></script>
-<script src="js/financial-core.js?v=13.2.2"></script>
-<script src="js/commercial-rules-core.js?v=13.2.2"></script>
-<script src="js/products.js?v=13.2.2"></script>
-<script src="js/pricegroups.js?v=13.2.2"></script>
-<script src="js/pin-reference-v131.js?v=13.2.2"></script>
-<script src="js/clients.js?v=13.2.2"></script>
-<script src="js/sales.js?v=13.2.2"></script>
+<script src="js/lazy-assets.js?v=13.3.0"></script>
+<script src="js/db.js?v=13.3.0"></script>
+<script src="js/ui-helpers.js?v=13.3.0"></script>
+<script src="js/state.js?v=13.3.0"></script>
+<script src="js/financial-core.js?v=13.3.0"></script>
+<script src="js/finance-dashboard-core.js?v=13.3.0"></script>
+<script src="js/finance-dashboard.js?v=13.3.0"></script>
+<script src="js/commercial-rules-core.js?v=13.3.0"></script>
+<script src="js/products.js?v=13.3.0"></script>
+<script src="js/pricegroups.js?v=13.3.0"></script>
+<script src="js/pin-reference-v131.js?v=13.3.0"></script>
+<script src="js/clients.js?v=13.3.0"></script>
+<script src="js/sales.js?v=13.3.0"></script>
 
 
-<script src="js/settings.js?v=13.2.2"></script>
-<script src="js/supabase-config.js?v=13.2.2"></script>
-<script src="js/supabase-sync.js?v=13.2.2"></script>
-<script src="js/auth.js?v=13.2.2"></script>
+<script src="js/settings.js?v=13.3.0"></script>
+<script src="js/supabase-config.js?v=13.3.0"></script>
+<script src="js/supabase-sync.js?v=13.3.0"></script>
+<script src="js/auth.js?v=13.3.0"></script>
 
 
-<script src="js/inbox.js?v=13.2.2"></script>
-<script src="js/inbox-push.js?v=13.2.2"></script>
+<script src="js/inbox.js?v=13.3.0"></script>
+<script src="js/inbox-push.js?v=13.3.0"></script>
 
 <style>#goRegister,#goRecover{display:none!important}</style>
-<script src="js/app-update.js?v=13.2.2"></script>
-<script src="js/app.js?v=13.2.2"></script>
-<script src="js/commercial-cloud.js?v=13.2.2"></script>
-<script src="js/commercial-core.js?v=13.2.2"></script>
+<script src="js/app-update.js?v=13.3.0"></script>
+<script src="js/app.js?v=13.3.0"></script>
+<script src="js/commercial-cloud.js?v=13.3.0"></script>
+<script src="js/commercial-core.js?v=13.3.0"></script>
 
-<script src="js/stability.js?v=13.2.2"></script>
-<script src="js/offline-continuity.js?v=13.2.2"></script>
-
-
+<script src="js/stability.js?v=13.3.0"></script>
+<script src="js/offline-continuity.js?v=13.3.0"></script>
 
 
 
@@ -130,13 +137,15 @@
 
 
 
-<script src="js/navigation-shell.js?v=13.2.2"></script>
-<script src="js/ai-dictation.js?v=13.2.2"></script>
-<script src="js/ai-loader.js?v=13.2.2"></script>
-<script src="js/intelligent-workspace.js?v=13.2.2"></script>
-<script src="js/tech-supervisor.js?v=13.2.2"></script>
-<script src="js/agent-center.js?v=13.2.2"></script>
-<script src="js/agent-orchestrator.js?v=13.2.2"></script>
+
+
+<script src="js/navigation-shell.js?v=13.3.0"></script>
+<script src="js/ai-dictation.js?v=13.3.0"></script>
+<script src="js/ai-loader.js?v=13.3.0"></script>
+<script src="js/intelligent-workspace.js?v=13.3.0"></script>
+<script src="js/tech-supervisor.js?v=13.3.0"></script>
+<script src="js/agent-center.js?v=13.3.0"></script>
+<script src="js/agent-orchestrator.js?v=13.3.0"></script>
 
 
 </body>

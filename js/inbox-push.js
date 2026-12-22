@@ -74,35 +74,12 @@
       status.textContent='Para activar avisos, abre el enlace directamente en un navegador compatible, como Chrome de Android.';
       return;
     }
-    let active=false;
-    const refresh=async()=>{
-      const sub=await currentSubscription();
-      active=!!sub&&storedOwner()===who()&&Notification.permission==='granted';
-      button.textContent=active?'Desactivar avisos del teléfono':'Activar avisos del teléfono';
-      button.setAttribute('aria-pressed',String(active));
-      test?.classList.toggle('hidden',!active);
-      return active;
-    };
-    button.onclick=async()=>{
-      button.disabled=true;
-      try{
-        if(active)await disable();else await enable();
-        const on=await refresh();
-        status.textContent=on?'Activo en este dispositivo.':'Desactivado en este dispositivo.';
-      }catch(e){status.textContent=e?.message||'No se pudieron configurar los avisos.';}
-      finally{button.disabled=false;}
-    };
-    if(test)test.onclick=async()=>{
-      test.disabled=true;
-      try{
-        const sub=await currentSubscription();
-        if(!sub||!active)throw Error('Primero activa los avisos en este teléfono.');
-        await api('test',{endpoint:sub.endpoint});
-        status.textContent='Prueba solicitada. Bloquea el teléfono ahora. El aviso debería llegar en unos 10 segundos.';
-      }catch(e){status.textContent=e?.message||'No se pudo solicitar la prueba.';}
-      finally{test.disabled=false;}
-    };
-    refresh().catch(()=>{});
+    const actor=who();let active=false,verified=false,generation=0;
+    const current=()=>actor&&who()===actor&&button.isConnected;
+    const refresh=async()=>{const g=++generation,sub=await currentSubscription();if(!current()||g!==generation)return false;active=!!sub&&storedOwner()===actor&&Notification.permission==='granted';verified=false;button.textContent=active?'Desactivar avisos del teléfono':'Activar avisos del teléfono';button.setAttribute('aria-pressed',String(active));test?.classList.add('hidden');if(!active){status.textContent='Avisos no activados en este teléfono.';return false;}status.textContent='Comprobando registro en el servidor…';try{const r=await api('status',{endpoint:sub.endpoint});if(!current()||g!==generation)return false;verified=r.ready===true&&r.registered===true;status.textContent=verified?'Registro confirmado. Realiza una prueba en tu teléfono.':'Suscripción local; registro incompleto. Desactiva y vuelve a activar.';}catch(_){if(current()&&g===generation)status.textContent='Suscripción local; servidor todavía no verificado.';}if(current()&&g===generation)test?.classList.toggle('hidden',!verified);return verified;};
+    button.disabled=true;button.onclick=async()=>{if(!current())return;button.disabled=true;try{if(active)await disable();else await enable();if(current())await refresh();}catch(e){if(current())status.textContent=e?.message||'No se pudieron configurar los avisos.';}finally{if(current())button.disabled=false;}};
+    if(test)test.onclick=async()=>{if(!current()||!verified)return;test.disabled=true;try{const sub=await currentSubscription();if(!sub||!active||!current())throw Error('Primero activa los avisos.');await api('test',{endpoint:sub.endpoint});if(current())status.textContent='Prueba solicitada (entrega no confirmada). Bloquea el teléfono y verifica si llega.';}catch(e){if(current())status.textContent=e?.message||'No se pudo solicitar la prueba.';}finally{if(current())test.disabled=false;}};
+    refresh().catch(()=>{if(current())status.textContent='No se pudo comprobar el estado de los avisos.';}).finally(()=>{if(current())button.disabled=false;});
     readyWorker().catch(()=>{});
   }
 

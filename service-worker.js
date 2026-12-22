@@ -1,15 +1,15 @@
-// NATURA VIDA V13.2.2 — Director Administrativo Inteligente y sesión persistente.
-const VERSION = 'natura-vida-v13-2-2';
-const APP_CACHE = 'nv-app-shell-v13-2-2-orden-stock';
+// NATURA VIDA V13.3.0 — Director Administrativo Inteligente y sesión persistente.
+const VERSION = 'natura-vida-v13-3-0';
+const APP_CACHE = 'nv-app-shell-v13-3-0';
 const IMAGE_CACHE = 'nv-images-public-v13-2-0';
-const RUNTIME_CACHE = 'nv-runtime-v13-2-2';
+const RUNTIME_CACHE = 'nv-runtime-v13-3-0';
 const IMAGE_CACHE_LIMIT = 160;
 const RUNTIME_CACHE_LIMIT = 40;
-const RELEASE = '13.2.2';
+const RELEASE = '13.3.0';
 const APP_SHELL = [
   './app-version.json','./css/natura.css',
   './icons/icon-144.png','./icons/icon-180.png','./icons/icon-192.png','./icons/icon-48.png','./icons/icon-512.png','./icons/icon-72.png','./icons/icon-96.png',
-  './index.html','./js/app-update.js','./js/lazy-assets.js','./js/app.js','./js/auth.js','./js/clients.js','./js/db.js','./js/inbox.js','./js/inbox-push.js',
+  './index.html','./js/install-assistant.js','./css/install-assistant.css','./js/finance-dashboard-core.js','./js/finance-dashboard.js','./css/interface-v133.css','./js/app-update.js','./js/lazy-assets.js','./js/app.js','./js/auth.js','./js/clients.js','./js/db.js','./js/inbox.js','./js/inbox-push.js',
   './js/pricegroups.js','./js/products.js','./js/sales.js','./js/settings.js','./js/state.js','./js/financial-core.js','./js/commercial-rules-core.js',
   './js/supabase-config.js','./js/supabase-sync.js','./js/ui-helpers.js','./js/commercial-cloud.js','./js/commercial-core.js','./js/stability.js',
   './js/offline-continuity.js','./js/navigation-shell.js','./js/ai-dictation.js','./js/ai-loader.js','./js/pin-reference-v131.js','./vendor/leaflet/leaflet.js','./vendor/leaflet/leaflet.css','./js/tech-supervisor.js','./js/agent-center.js','./js/agent-orchestrator.js','./js/intelligent-workspace.js','./manifest.json',
@@ -138,7 +138,7 @@ async function runtimeResponse(request) {
 }
 
 function offlinePage() {
-  return new Response(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Natura Vida sin conexión</title><body style="margin:0;background:#f4fbf7;font-family:system-ui;color:#143326;display:grid;place-items:center;min-height:100vh;padding:24px"><main style="max-width:420px;background:white;border-radius:24px;padding:28px;text-align:center;box-shadow:0 16px 40px rgba(6,75,46,.12)"><div style="width:70px;height:70px;margin:auto;border-radius:22px;display:grid;place-items:center;background:linear-gradient(135deg,#064b2e,#10a963,#a3d63c);color:white;font-weight:900">NV</div><h1>Natura Vida V13.2.2</h1><p>No se pudo abrir la copia instalada. Conéctate una vez para completar la instalación. La aplicación no enviará operaciones offline.</p><button onclick="location.reload()" style="padding:14px 22px;border:0;border-radius:14px;background:#087044;color:white;font-weight:800">Reintentar</button></main></body></html>`, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+  return new Response(`<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Natura Vida sin conexión</title><body style="margin:0;background:#f4fbf7;font-family:system-ui;color:#143326;display:grid;place-items:center;min-height:100vh;padding:24px"><main style="max-width:420px;background:white;border-radius:24px;padding:28px;text-align:center;box-shadow:0 16px 40px rgba(6,75,46,.12)"><div style="width:70px;height:70px;margin:auto;border-radius:22px;display:grid;place-items:center;background:linear-gradient(135deg,#064b2e,#10a963,#a3d63c);color:white;font-weight:900">NV</div><h1>Natura Vida V13.3.0</h1><p>No se pudo abrir la copia instalada. Conéctate una vez para completar la instalación. La aplicación no enviará operaciones offline.</p><button onclick="location.reload()" style="padding:14px 22px;border:0;border-radius:14px;background:#087044;color:white;font-weight:800">Reintentar</button></main></body></html>`, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
 
 self.addEventListener('fetch', event => {

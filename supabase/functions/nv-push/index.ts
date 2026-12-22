@@ -75,6 +75,14 @@ Deno.serve(async req=>{
     }
     const active=await sb.rpc("nvpush_active_user",{p_user:userId});
     if(active.error||active.data!==true)return json(403,{error:"account_not_active"},respOrigin);
+    if(body.action==="status"){
+      const ready=!!(base.publicKey&&base.privateKey);
+      if(!body.endpoint)return json(200,{ready,registered:false},respOrigin);
+      if(!safeEndpoint(body.endpoint))return json(400,{error:"bad_endpoint"},respOrigin);
+      const result=await sb.from("nvpush_devices").select("endpoint").eq("endpoint",body.endpoint).eq("user_id",userId).maybeSingle();
+      if(result.error)return json(503,{error:"temporarily_unavailable"},respOrigin);
+      return json(200,{ready,registered:!!result.data},respOrigin);
+    }
     if(body.action==="key"){
       const cfg=base?.publicKey?base:await config(true);
       return cfg?.publicKey?json(200,{publicKey:cfg.publicKey},respOrigin):json(503,{error:"not_ready"},respOrigin);

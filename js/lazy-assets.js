@@ -5,8 +5,8 @@
     try {
       const src = document.currentScript?.src ||
         document.querySelector('script[src*="js/lazy-assets.js"]')?.src || '';
-      return src ? new URL(src, window.location.href).searchParams.get('v') || '13.2.2' : '13.2.2';
-    } catch (_) { return '13.2.2'; }
+      return src ? new URL(src, window.location.href).searchParams.get('v') || '13.3.0' : '13.3.0';
+    } catch (_) { return '13.3.0'; }
   })();
   const localAssetV9 = path => path + '?v=' + encodeURIComponent(ASSET_VERSION_V9);
   const pending = new Map();

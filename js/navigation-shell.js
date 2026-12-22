@@ -569,6 +569,8 @@
         ${moreItem('v7MoreGroups', 'tag', isAdmin() ? 'Grupos de precios' : 'Mis grupos de precio', isAdmin() ? 'Reglas centrales de precios' : 'Reglas propias para tus clientes')}
         ${isAdmin() ? moreItem('v7MoreCommercialRulesV807', 'chart', 'Reglas, márgenes y descuentos', 'Costo real, precios mínimos, promociones y simulador') : ''}
         ${isAdmin() ? moreItem('v7MoreSettings', 'settings', 'Configuración del negocio', 'Marca, contacto y parámetros') : ''}
+        ${moreItem('v7MoreInstall', 'settings', 'Instalar aplicación', 'Acceso directo en tu dispositivo')}
+        ${moreItem('v7MoreShareApp', 'more', 'Compartir aplicación', 'Enviar el enlace oficial')}
         ${moreItem('v7MoreUpdates', 'settings', 'Actualizaciones', 'Versión instalada, revisión y recarga segura')}
       </section>
       <button class="v7Logout" id="v7LogoutBtn">Cerrar sesión</button>
@@ -591,6 +593,8 @@
     if ($('#v7MoreGroups')) $('#v7MoreGroups').addEventListener('click', () => navigateToV7('grupos'));
     if ($('#v7MoreCommercialRulesV807')) $('#v7MoreCommercialRulesV807').addEventListener('click', () => navigateToV7('reglas-comerciales'));
     if ($('#v7MoreSettings')) $('#v7MoreSettings').addEventListener('click', () => navigateToV7('ajustes'));
+    $('#v7MoreInstall')?.addEventListener('click', () => window.NVInstall?.show());
+    $('#v7MoreShareApp')?.addEventListener('click', () => window.NVInstall?.share());
     if ($('#v7MoreUpdates')) $('#v7MoreUpdates').addEventListener('click', () => window.openUpdateCenter ? openUpdateCenter() : showToast('El módulo de actualización no está disponible.', 'error'));
     $('#v7LogoutBtn').addEventListener('click', logoutSession);
   }
