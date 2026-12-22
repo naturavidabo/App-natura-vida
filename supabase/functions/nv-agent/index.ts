@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.111.0';
 import { commandGuidance, parseCommand, proposal } from './commands.mjs';
 import { answerBusinessQuery, parseBusinessQuery } from './business-query.mjs';
+import { naturalRead, compatiblePeriod, safeGeminiQuota } from './natural-read.mjs';
 import { uuid, orderData, publicCatalog, signatureOK, sameOrderIntent, boundedBody, signApproval, verifyApproval, privateIntentInput, interpretGeminiRead } from './core.mjs';
 const env=(k)=>Deno.env.get(k)||'';
 const enabled=(k)=>env(k)==='true';
@@ -174,9 +175,11 @@ Deno.serve(async req=>{
    if(typeof body.question!=='string'||body.question.trim().length<2||body.question.length>300)
      return reply(400,{error:'Escribe una consulta de hasta 300 caracteres.'});
    let question=body.question, parsed=parseBusinessQuery(question), interpreted=false;
-   if(!parsed&&enabled('NV1322_GEMINI_ENABLED')&&body.allow_gemini===true&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')&&privateIntentInput(question)&&await checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor}))){
+   const localCanonical=naturalRead(question);
+   if(localCanonical){question=localCanonical;parsed=parseBusinessQuery(question);}
+   if(!parsed&&enabled('NV1322_GEMINI_ENABLED')&&body.allow_gemini===true&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')&&privateIntentInput(question)&&await safeGeminiQuota(()=>checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor})))){
     const canonical=await interpretGeminiRead(question,{key:env('GEMINI_API_KEY'),model:env('GEMINI_MODEL'),fetcher:fetch});
-    if(canonical){question=canonical;parsed=parseBusinessQuery(question);interpreted=Boolean(parsed);}
+    if(canonical&&compatiblePeriod(question,canonical)){question=canonical;parsed=parseBusinessQuery(question);interpreted=Boolean(parsed);}
    }
    const adapter=parsed&&parsed.intent!=='clarify'?businessAdapter(authenticatedReader(req),parsed.intent):{};
    const result=await answerBusinessQuery(question,adapter);
