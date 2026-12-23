@@ -4,7 +4,7 @@ from playwright.sync_api import sync_playwright
 import os
 root=Path(__file__).resolve().parents[1]
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path=os.environ.get('NV_CHROMIUM') or '/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])
+    browser=p.chromium.launch(executable_path=os.environ.get('NV_CHROMIUM') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None),args=['--no-sandbox','--disable-dev-shm-usage'])
     page=browser.new_page(viewport={'width':393,'height':852},is_mobile=True,has_touch=True)
     page.set_default_timeout(3000)
     page.route('**/*',lambda r:r.abort())

@@ -32,6 +32,7 @@ jobs:
           .venv-ci/bin/python tests/browser_agent_optimization_v1322.py | tee quality-results/agent.txt
           NV_UI_PREVIEW_DIR=quality-results .venv-ci/bin/python tests/browser_local_fixture.py | tee quality-results/app.txt
           .venv-ci/bin/python tests/browser_store_fixture.py | tee quality-results/store.txt
+          .venv-ci/bin/python tests/browser_pepe_v134.py | tee quality-results/pepe.txt
         shell: bash
       - name: Conservar evidencias de calidad
         if: always()
