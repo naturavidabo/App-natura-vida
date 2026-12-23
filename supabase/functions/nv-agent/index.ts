@@ -171,6 +171,16 @@ Deno.serve(async req=>{
    return reply(200,{order:data});
   }
   if(body.action==='agent_health'){return reply(200,{local:true,approval:(env('NV1322_APPROVAL_SECRET')||env('SUPABASE_SERVICE_ROLE_KEY')).length>=16,gemini_configured:enabled('NV1322_GEMINI_ENABLED')&&Boolean(env('GEMINI_API_KEY'))&&/^gemini-[a-z0-9.-]{1,60}$/.test(env('GEMINI_MODEL')),gemini_scope:'generic_read_intent_only',writes:writesEnabled()});}
+  // Explicit, administrator-only diagnostic. Synthetic text, no customer records.
+  if(body.action==='agent_probe'){
+   const configured=enabled('NV1322_GEMINI_ENABLED')&&Boolean(env('GEMINI_API_KEY'))&&/^gemini-[a-z0-9.-]{1,60}$/.test(env('GEMINI_MODEL'));
+   const result=(state)=>reply(200,{gemini:state,checked_at:new Date().toISOString(),scope:'synthetic_read_intent'});
+   if(!configured)return result('not_configured');
+   if(body.allow_gemini!==true)return result('not_authorized');
+   if(!await safeGeminiQuota(()=>checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor}))))return result('quota_or_unavailable');
+   const canonical=await interpretGeminiRead('como esta la facturacion de la empresa hoy',{key:env('GEMINI_API_KEY'),model:env('GEMINI_MODEL'),fetcher:fetch});
+   return result(canonical==='Ventas de hoy'?'verified':canonical?'unexpected_intent':'not_verified');
+  }
   if(body.action==='business_query'){
    if(typeof body.question!=='string'||body.question.trim().length<2||body.question.length>300)
      return reply(400,{error:'Escribe una consulta de hasta 300 caracteres.'});

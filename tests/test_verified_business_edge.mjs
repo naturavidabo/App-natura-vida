@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {answerBusinessQuery,parseBusinessQuery} from '../supabase/functions/nv-agent/business-query.mjs';
 import {commandGuidance,parseCommand,proposal} from '../supabase/functions/nv-agent/commands.mjs';
 import * as core from '../supabase/functions/nv-agent/core.mjs';
+import * as natural from '../supabase/functions/nv-agent/natural-read.mjs';
 let handler, calls=[], writeCount=0, scopedCount=0, badRead=false, geminiCalls=0, geminiQuota=true;
 const env={SUPABASE_URL:'https://test.invalid',SUPABASE_ANON_KEY:'test-public',SUPABASE_SERVICE_ROLE_KEY:'test-service',NV12_ENABLED:'true',NV12_ALLOWED_ORIGINS:'https://preview.invalid',NV12_WRITES_ENABLED:'true'};
 const tables={
@@ -27,7 +28,7 @@ function createClient(_url,key,opts) {
  return {auth:{getUser:async token=>({data:{user:token==='bad'?null:{id:token}}})},from(table){assert.equal(table,'profiles');const q={select(){return q},eq(_k,id){q.id=id;return q;},maybeSingle(){return Promise.resolve({data:{id:q.id,commercial_role:q.id==='admin'?'central_admin':'field_seller',role:q.id==='admin'?'administrador':'representante',status:'activo'}});}};return q;},rpc(name){if(name==='nv1322_take_gemini_quota')return Promise.resolve({data:geminiQuota});if(name!=='nv12_take_quota')writeCount++;return Promise.resolve({data:true});}};
 }
 const file=fs.readFileSync(new URL('../supabase/functions/nv-agent/index.ts',import.meta.url),'utf8').replace(/^import .*;\s*$/gm,'');
-vm.runInNewContext(file,{...core,parseCommand,proposal,commandGuidance,answerBusinessQuery,parseBusinessQuery,createClient,Response,Request,URL,TextDecoder,Uint8Array,TextEncoder,crypto,console,fetch:async(url,opts)=>{geminiCalls++;assert.equal(JSON.parse(opts.body).contents[0].parts[0].text,'como esta la facturacion de la empresa hoy');return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'{"intent":"today"}'}]}}]})};},Deno:{env:{get:key=>env[key]},serve:f=>{handler=f;}}});
+vm.runInNewContext(file,{...core,...natural,parseCommand,proposal,commandGuidance,answerBusinessQuery,parseBusinessQuery,createClient,Response,Request,URL,TextDecoder,Uint8Array,TextEncoder,crypto,console,fetch:async(url,opts)=>{geminiCalls++;assert.equal(JSON.parse(opts.body).contents[0].parts[0].text,'como esta la facturacion de la empresa hoy');return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'{"intent":"today"}'}]}}]})};},Deno:{env:{get:key=>env[key]},serve:f=>{handler=f;}}});
 const ask=async(question,{actor='admin',origin='https://preview.invalid',allow_gemini=false}={})=>{
  const r=await handler(new Request('https://test.invalid/functions/v1/nv-agent/admin',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+actor},body:JSON.stringify({action:'business_query',question,allow_gemini})}));
  return {s:r.status,data:await r.json()};
@@ -38,6 +39,7 @@ assert.equal(scopedCount,0);
 const product=await ask('Stock de PRUEBA-100');
 assert.equal(product.data.stock,-4);assert.equal(product.data.source,'supabase');assert.match(product.data.checked_at,/Z$/);
 assert.equal((await ask('¿Cuánto vendimos hoy?')).data.total_bob,52.5);
+assert.equal((await ask('Pepe, ¿cuánto hemos vendido hoy?')).data.total_bob,52.5);
 assert.equal((await ask('¿Cuántos pedidos por entregar hay?')).data.count,2);
 assert.equal((await ask('Stock bajo')).data.count,1);
 badRead=true;
@@ -53,6 +55,11 @@ const freeForm='como esta la facturacion de la empresa hoy';
 assert.equal((await ask(freeForm)).data.intent,'unsupported');assert.equal(geminiCalls,0);
 const hybrid=await ask(freeForm,{allow_gemini:true});assert.equal(hybrid.data.interpreter,'gemini');assert.equal(hybrid.data.total_bob,52.5);assert.equal(geminiCalls,1);
 assert.equal((await ask('facturacion de Juan Perez hoy',{allow_gemini:true})).data.interpreter,'local');assert.equal(geminiCalls,1);
-geminiQuota=false;assert.equal((await ask(freeForm,{allow_gemini:true})).data.intent,'unsupported');assert.equal(geminiCalls,1);assert.equal(writeCount,0);
+const probe=async(actor='admin',allow_gemini=true)=>{const r=await handler(new Request('https://test.invalid/functions/v1/nv-agent/admin',{method:'POST',headers:{Origin:'https://preview.invalid',Authorization:'Bearer '+actor},body:JSON.stringify({action:'agent_probe',allow_gemini})}));return {s:r.status,data:await r.json()};};
+assert.equal((await probe('seller')).s,403);
+assert.equal((await probe('admin',false)).data.gemini,'not_authorized');
+assert.equal(geminiCalls,1);
+assert.equal((await probe()).data.gemini,'verified');assert.equal(geminiCalls,2);
+geminiQuota=false;assert.equal((await probe()).data.gemini,'quota_or_unavailable');assert.equal(geminiCalls,2);assert.equal((await ask(freeForm,{allow_gemini:true})).data.intent,'unsupported');assert.equal(geminiCalls,2);assert.equal(writeCount,0);
 delete env.NV12_ENABLED;delete env.NV12_ALLOWED_ORIGINS;assert.equal((await ask('Ventas de hoy',{origin:'https://naturavidabo.github.io'})).s,200);assert.equal((await ask('Ventas de hoy',{origin:'https://other.invalid'})).s,403);env.NV12_ENABLED='false';assert.equal((await ask('Ventas de hoy',{origin:'https://naturavidabo.github.io'})).s,503);
 console.log('Gemini Edge simulado: opción explícita, cuota, privacidad, fallback y origen oficial; ninguna operación comercial.');

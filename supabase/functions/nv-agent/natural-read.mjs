@@ -1,7 +1,7 @@
 export function naturalRead(question) {
  const q=String(question??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/^[¿¡]+|[?.!]+$/g,'').replace(/\s+/g,' ');
  if(q.length>300)return null;
- const s=q.replace(/^(?:(?:hola pepe|pepe|a ver|por favor|bueno|che|ya)[,;:]\s*|pepe\s+){1,3}/,'').replace(/^(?:me puedes decir|me podrias decir|podrias decirme|quisiera saber|quiero saber|necesito saber|dime|decime)\s+/,'').replace(/,\s*(?:por favor|pepe)$/,'').trim();
+ const s=q.replace(/^(?:(?:hola pepe|pepe|a ver|por favor|bueno|che|ya)[,;:]\s*|pepe\s+){1,3}/,'').replace(/^[¿¡]+\s*/,'').replace(/^(?:me puedes decir|me podrias decir|podrias decirme|quisiera saber|quiero saber|necesito saber|dime|decime)\s+/,'').replace(/,\s*(?:por favor|pepe)$/,'').trim();
  const m=s.match(/^(?:cuanto (?:hemos vendido|hemos facturado|facturamos|facture|vendimos|vendi|se vendio)|cuantas ventas (?:hemos hecho|hemos realizado|hicimos|hice|tuvimos|hubo|se hicieron|se registraron))(?: en)? (hoy|ayer|esta semana|este mes)$/);
  if(m)return 'Ventas de '+m[1];
  if(/^(?:cuanto (?:dinero |plata )?(?:me |nos )?(?:falta|queda)(?: por| para)? cobrar|cuanto (?:dinero |plata )?(?:me |nos )?deben|cuanto tenemos por cobrar|cuanto hay pendiente de cobro)$/.test(s))return 'Cuentas por cobrar';
