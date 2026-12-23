@@ -40,6 +40,7 @@ const product=await ask('Stock de PRUEBA-100');
 assert.equal(product.data.stock,-4);assert.equal(product.data.source,'supabase');assert.match(product.data.checked_at,/Z$/);
 assert.equal((await ask('¿Cuánto vendimos hoy?')).data.total_bob,52.5);
 assert.equal((await ask('Pepe, ¿cuánto hemos vendido hoy?')).data.total_bob,52.5);
+const multiple=await ask('Pepe, ¿cuánto hemos vendido hoy?; qué productos tienen poco stock');assert.equal(multiple.data.intent,'multi_read');assert.equal(multiple.data.sections[0].total_bob,52.5);assert.equal(multiple.data.sections[1].count,1);
 assert.equal((await ask('¿Cuántos pedidos por entregar hay?')).data.count,2);
 assert.equal((await ask('Stock bajo')).data.count,1);
 badRead=true;

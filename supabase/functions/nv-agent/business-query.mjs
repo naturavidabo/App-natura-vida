@@ -113,7 +113,8 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
     const queries=intent==='multi_read'?p.clauses:['Ventas de hoy','Ventas de este mes','Cuentas por cobrar','Stock bajo','Que pedidos puedo entregar hoy'];
     const sections=await Promise.all(queries.map(q=>answerBusinessQuery(q,adapter,{now})));
     const verified=sections.filter(s=>s.source==='supabase'&&!s.partial).length;
-    return {intent,answer:sections.map(s=>s.answer).join('\n'),source:verified===sections.length?'supabase':null,checked_at:verified===sections.length?new Date(now).toISOString():null,partial:verified!==sections.length,verifiedParts:verified,sections};
+    const observed=sections.filter(s=>s.source==='supabase'&&Number.isFinite(Date.parse(s.checked_at))).length;
+    return {intent,answer:sections.map(s=>s.answer).join('\n'),source:verified===sections.length?'supabase':null,checked_at:verified===sections.length?new Date(now).toISOString():null,partial:verified!==sections.length,verifiedParts:observed,completeParts:verified,sections};
   }
   if(intent==='business_priorities'){
     const [delivery,collection,stock]=await Promise.all(['Que pedidos puedo entregar hoy','Cuanto falta por cobrar','Stock bajo'].map(q=>answerBusinessQuery(q,adapter,{now})));
@@ -203,7 +204,7 @@ export async function answerBusinessQuery(text,adapter,{now=new Date()}={}) {
       const low=valid.filter(r=>signedStock(r.stock)<=amount(r.minStock)).sort((a,b)=>signedStock(a.stock)-signedStock(b.stock)||a.name.localeCompare(b.name));
       const missing=rows.length-valid.length;
       const examples=low.slice(0,5).map(r=>`${label(r.name)}: ${signedStock(r.stock)}`).join('; ');
-      return reply(`${low.length} productos con stock bajo${examples?': '+examples:''}.${missing?` Hay ${missing} sin stock o mínimo confirmado.`:''}`,{count:low.length,unverified_count:missing});
+      return reply(`${low.length} productos con stock bajo${examples?': '+examples:''}.${missing?` Hay ${missing} sin stock o mínimo confirmado.`:''}`,{count:low.length,unverified_count:missing,partial:missing>0});
     }
     if (intent==='receivables_open') {
       const recorded=rows.filter(r=>r.status==='recorded'), paidBySale=new Map(recorded.map(r=>[r.id,0]));

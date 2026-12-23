@@ -10,4 +10,6 @@ assert.equal(compatiblePeriod('saldo por cobrar','Cuentas por cobrar'),true);
 assert.equal(await safeGeminiQuota(async()=>{throw Error('offline')}),false);
 assert.equal(await safeGeminiQuota(async()=>true),true);
 assert.equal(await safeGeminiQuota(async()=>null),false);
-console.log('24 pruebas de lenguaje, periodo y cuota');
+assert.equal(naturalRead('Diagnóstico integral del negocio'),'Como esta mi negocio');
+assert.equal(naturalRead('Analiza todo mi negocio'),'Como esta mi negocio');
+console.log('26 pruebas de lenguaje, periodo y cuota');

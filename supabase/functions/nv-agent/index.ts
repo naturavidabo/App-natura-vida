@@ -186,6 +186,13 @@ Deno.serve(async req=>{
      return reply(400,{error:'Escribe una consulta de hasta 300 caracteres.'});
    let question=body.question, parsed=parseBusinessQuery(question), interpreted=false;
    const localCanonical=naturalRead(question);
+   // Normalize independent clauses only when every clause remains a recognized read.
+   const pieces=question.split(/\s*(?:;|\s+y\s+|\s+ademas\s+|\s+tambien\s+)\s*/i);
+   const normalizedPieces=pieces.length>=2&&pieces.length<=4?pieces.map(x=>naturalRead(x)||x.trim()):[];
+   if(!parsed&&normalizedPieces.length&&normalizedPieces.every(x=>{const p=parseBusinessQuery(x);return p&&!['clarify','multi_read','business_overview'].includes(p.intent);})){
+    const combined=normalizedPieces.join('; '), candidate=parseBusinessQuery(combined);
+    if(candidate?.intent==='multi_read'){question=combined;parsed=candidate;}
+   }
    if(localCanonical){question=localCanonical;parsed=parseBusinessQuery(question);}
    if(!parsed&&enabled('NV1322_GEMINI_ENABLED')&&body.allow_gemini===true&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')&&privateIntentInput(question)&&await safeGeminiQuota(()=>checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor})))){
     const canonical=await interpretGeminiRead(question,{key:env('GEMINI_API_KEY'),model:env('GEMINI_MODEL'),fetcher:fetch});

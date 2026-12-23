@@ -5,6 +5,7 @@ export function naturalRead(question) {
  const m=s.match(/^(?:cuanto (?:hemos vendido|hemos facturado|facturamos|facture|vendimos|vendi|se vendio)|cuantas ventas (?:hemos hecho|hemos realizado|hicimos|hice|tuvimos|hubo|se hicieron|se registraron))(?: en)? (hoy|ayer|esta semana|este mes)$/);
  if(m)return 'Ventas de '+m[1];
  if(/^(?:cuanto (?:dinero |plata )?(?:me |nos )?(?:falta|queda)(?: por| para)? cobrar|cuanto (?:dinero |plata )?(?:me |nos )?deben|cuanto tenemos por cobrar|cuanto hay pendiente de cobro)$/.test(s))return 'Cuentas por cobrar';
+ if(/^(?:diagnostico integral(?: del negocio)?|analiza todo mi negocio|revision integral del negocio|informe ejecutivo del negocio|dame un informe ejecutivo)$/.test(s))return 'Como esta mi negocio';
  if(/^(?:como (?:anda|va|esta|marcha) (?:mi |nuestro |el )?negocio|como estamos (?:en el negocio|con el negocio)|(?:dame |muestrame )?(?:un )?resumen (?:general |actual )?del negocio)$/.test(s))return 'Como esta mi negocio';
  if(/^(?:que (?:productos|mercaderia) (?:necesito|debo|debemos|tengo que) reponer|que productos (?:estan por agotarse|tienen poco stock)|cuales son los productos con stock bajo)$/.test(s))return 'Stock bajo';
  if(/^(?:que (?:debo|tengo que|deberiamos) atender primero(?: hoy)?|que es lo mas urgente(?: hoy)?|en que debo enfocarme(?: hoy)?)$/.test(s))return 'Prioridades del negocio';

@@ -14,18 +14,19 @@
     if(!registration.active)throw Error('No se pudo preparar la notificación en este navegador.');
     return registration;
   };
-  async function api(action,args={},timeout=8000){
+  async function api(action,args={},timeout=8000,expectedUser=who()){
     const cfg=effectiveOnlineConfig();
     const client=window.getSupabaseClient?.();
     const session=(await client?.auth.getSession())?.data?.session;
-    if(!session?.access_token||!cfg?.supabaseUrl)throw Error('Vuelve a ingresar para activar o desactivar los avisos.');
+    if(!expectedUser||who()!==expectedUser||session?.user?.id!==expectedUser||!session?.access_token||!cfg?.supabaseUrl)throw Error('Vuelve a ingresar para activar o desactivar los avisos.');
     const base=new URL(cfg.supabaseUrl);
     if(base.protocol!=='https:')throw Error('La conexión de avisos no es segura.');
     const res=await fetch(new URL('/functions/v1/nv-push',base),{
-      method:'POST',headers:{Authorization:'Bearer '+session.access_token,'Content-Type':'application/json'},
+      method:'POST',headers:{Authorization:'Bearer '+session.access_token,apikey:cfg.supabaseAnonKey,'Content-Type':'application/json'},
       body:JSON.stringify({action,...args}),cache:'no-store',signal:AbortSignal.timeout(timeout)
     });
     const data=await res.json().catch(()=>({}));
+    if(who()!==expectedUser)throw Error('La sesión cambió. Vuelve a abrir los avisos.');
     if(!res.ok)throw Error(data.error==='test_wait_or_enable'?'Espera un minuto antes de volver a probar o activa los avisos.':data.error==='account_not_active'?'Tu cuenta todavía no está habilitada para estos avisos.':'No pudimos conectar los avisos con el servidor. Intenta de nuevo.');
     return data;
   }
@@ -42,8 +43,9 @@
     if(!support())throw Error('Abre Natura Vida directamente en Chrome de Android para activar estos avisos.');
     const user=who();if(!user)throw Error('Vuelve a ingresar primero.');
     if(Notification.permission==='denied')throw Error('Chrome bloqueó los avisos. En los permisos del sitio, permite Notificaciones y vuelve a intentar.');
-    if(await Notification.requestPermission()!=='granted')throw Error('No se activaron los avisos. Puedes intentarlo de nuevo cuando quieras.');
-    const reg=await readyWorker(), {publicKey}=await api('key');
+    if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')throw Error('No se activaron los avisos. Puedes intentarlo de nuevo cuando quieras.');
+    const reg=await readyWorker();if(user!==who())throw Error('Cambió la sesión.');
+    const {publicKey}=await api('key',{},8000,user);
     if(typeof publicKey!=='string')throw Error('El servidor de notificaciones aún no está listo.');
     const key=fromB64(publicKey);
     let sub=await reg.pushManager.getSubscription();
@@ -53,15 +55,17 @@
     }
     if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
     if(user!==who())throw Error('Cambió la sesión. Entra de nuevo para activar los avisos.');
-    await api('subscribe',{subscription:sub.toJSON()});
-    saveOwner(user);
+    await api('subscribe',{subscription:sub.toJSON()},8000,user);
+    if(user!==who())throw Error('Cambió la sesión.');saveOwner(user);
   }
   async function disable({logout=false}={}){
-    const sub=await currentSubscription();
+    const user=who();const sub=await currentSubscription();
+    if(user!==who())throw Error('Cambió la sesión.');
     if(!sub){saveOwner('');return;}
     if(logout&&storedOwner()!==who())return;
     let error;
-    try{await api('unsubscribe',{endpoint:sub.endpoint},logout?2500:8000);}catch(e){error=e;}
+    try{await api('unsubscribe',{endpoint:sub.endpoint},logout?2500:8000,user);}catch(e){error=e;}
+    if(user!==who())throw Error('Cambió la sesión.');
     try{await sub.unsubscribe();}catch(e){if(error)throw error;throw e;}
     if(error&&!logout&&(await currentSubscription()))throw error;
     saveOwner('');
@@ -76,7 +80,7 @@
     }
     const actor=who();let active=false,verified=false,generation=0;
     const current=()=>actor&&who()===actor&&button.isConnected;
-    const refresh=async()=>{const g=++generation,sub=await currentSubscription();if(!current()||g!==generation)return false;active=!!sub&&storedOwner()===actor&&Notification.permission==='granted';verified=false;button.textContent=active?'Desactivar avisos del teléfono':'Activar avisos del teléfono';button.setAttribute('aria-pressed',String(active));test?.classList.add('hidden');if(!active){status.textContent='Avisos no activados en este teléfono.';return false;}status.textContent='Comprobando registro en el servidor…';try{const r=await api('status',{endpoint:sub.endpoint});if(!current()||g!==generation)return false;verified=r.ready===true&&r.registered===true;status.textContent=verified?'Registro confirmado. Realiza una prueba en tu teléfono.':'Suscripción local; registro incompleto. Desactiva y vuelve a activar.';}catch(_){if(current()&&g===generation)status.textContent='Suscripción local; servidor todavía no verificado.';}if(current()&&g===generation)test?.classList.toggle('hidden',!verified);return verified;};
+    const refresh=async()=>{const g=++generation,sub=await currentSubscription();if(!current()||g!==generation)return false;active=!!sub&&storedOwner()===actor&&Notification.permission==='granted';verified=false;button.textContent=active?'Desactivar avisos del teléfono':'Activar avisos del teléfono';button.setAttribute('aria-pressed',String(active));test?.classList.add('hidden');if(!active){status.textContent=Notification.permission==='denied'?'Avisos bloqueados por el navegador. Permite notificaciones en los ajustes del sitio.':'Avisos no activados en este teléfono.';return false;}status.textContent='Comprobando registro en el servidor…';try{const r=await api('status',{endpoint:sub.endpoint});if(!current()||g!==generation)return false;verified=r.ready===true&&r.registered===true;status.textContent=verified?'Registro confirmado. Realiza una prueba en tu teléfono.':'Suscripción local; registro incompleto. Desactiva y vuelve a activar.';}catch(_){if(current()&&g===generation)status.textContent='Suscripción local; servidor todavía no verificado.';}if(current()&&g===generation)test?.classList.toggle('hidden',!verified);return verified;};
     button.disabled=true;button.onclick=async()=>{if(!current())return;button.disabled=true;try{if(active)await disable();else await enable();if(current())await refresh();}catch(e){if(current())status.textContent=e?.message||'No se pudieron configurar los avisos.';}finally{if(current())button.disabled=false;}};
     if(test)test.onclick=async()=>{if(!current()||!verified)return;test.disabled=true;try{const sub=await currentSubscription();if(!sub||!active||!current())throw Error('Primero activa los avisos.');await api('test',{endpoint:sub.endpoint});if(current())status.textContent='Prueba solicitada (entrega no confirmada). Bloquea el teléfono y verifica si llega.';}catch(e){if(current())status.textContent=e?.message||'No se pudo solicitar la prueba.';}finally{if(current())test.disabled=false;}};
     refresh().catch(()=>{if(current())status.textContent='No se pudo comprobar el estado de los avisos.';}).finally(()=>{if(current())button.disabled=false;});

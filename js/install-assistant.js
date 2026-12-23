@@ -1,8 +1,10 @@
-/* L&M · installation assistant. Native consent is always browser-controlled. */
+/* Natura Vida · installation assistant. Native consent is always browser-controlled. */
 (()=>{
  'use strict';
  const key='nv.install.snooze.v1',delay=3*86400000,media=window.matchMedia('(display-mode: standalone)');
- const recoveryLink=/(?:[?#&])(?:type=recovery|access_token=|refresh_token=|token_hash=|code=)/i.test(location.href);
+ const initialRecovery=/(?:[?#&])(?:type=recovery|access_token=|refresh_token=|token_hash=|code=)/i.test(location.href);
+ const recoveryLink=()=>initialRecovery||/(?:[?#&])(?:type=recovery|access_token=|refresh_token=|token_hash=|code=)/i.test(location.href)||!!document.querySelector('.loginShell [type=password]');
+ const canDisplay=()=>!recoveryLink()&&!document.querySelector('.nvAiChatFirstV131')&&!document.querySelector('dialog[open]');
  let deferred=null,installed=false,accepted=false,busy=false,ready=false,snoozeUntil=0,helpOpen=false;
  const standalone=()=>installed||media.matches||navigator.standalone===true||window.matchMedia('(display-mode: window-controls-overlay)').matches;
  const platform=()=>/iPad|iPhone|iPod/i.test(navigator.userAgent)||(/Mac/i.test(navigator.platform||'')&&navigator.maxTouchPoints>1)?'ios':/Android/i.test(navigator.userAgent)?'android':/Mac/i.test(navigator.platform||'')?'mac':'desktop';
@@ -20,14 +22,14 @@
  function render(){
   if(!ready)return;
   const root=get('nvInstallBanner'),btn=get('nvInstallAction'),help=get('nvInstallHelp'),desc=get('nvInstallDesc');if(!root)return;
-  root.hidden=standalone()||accepted||(!helpOpen&&(recoveryLink||Date.now()<snoozeUntil));
+  root.hidden=standalone()||accepted||!canDisplay()||(!helpOpen&&Date.now()<snoozeUntil);
   btn.disabled=busy;btn.textContent=deferred?'Instalar ahora':'Cómo instalar';
   desc.textContent='Abre Natura Vida desde tu pantalla de inicio, sin buscar el enlace.';
   help.hidden=!helpOpen;help.textContent=instructions();
  }
- function show(){if(standalone())return;accepted=false;helpOpen=true;render();get('nvInstallBanner')?.scrollIntoView({block:'start',behavior:'auto'});}
+ function show(){if(standalone()){window.showToast?.('Natura Vida ya está instalada.');return;}if(recoveryLink())return;accepted=false;helpOpen=true;render();get('nvInstallBanner')?.scrollIntoView({block:'start',behavior:'auto'});}
  async function install(){
-  if(standalone()||busy)return;
+  if(standalone()||busy||!canDisplay())return;
   if(!deferred){helpOpen=true;render();return;}
   const event=deferred;deferred=null;busy=true;render();
   try{
@@ -54,6 +56,9 @@
   get('nvInstallClose')?.addEventListener('click',close);
   get('nvInstallShare')?.addEventListener('click',share);
   render();
+  window.addEventListener('nv:ai-route-changed',()=>requestAnimationFrame(render));
+  window.addEventListener('nv:session-state',()=>requestAnimationFrame(render));
+  document.addEventListener('visibilitychange',render);
  }
  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();deferred=event;accepted=false;render();});
  window.addEventListener('appinstalled',()=>{deferred=null;installed=true;accepted=false;helpOpen=false;render();});
