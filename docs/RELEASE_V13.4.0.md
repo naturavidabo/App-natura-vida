@@ -1,0 +1,3 @@
+# Natura Vida V13.4.0 — publicación
+
+Código funcional verificado en 2ab4d258c41296473f9ee6155915b3bc82c643a6: 58/58 scripts, auditoría estática y recorridos Chromium aprobados (Calidad 51278387155). Esta publicación cambia únicamente metadatos y documentación respecto del código probado. Motor nv-agent v4 desplegado con JWT y archivos verificados. Sin migraciones de datos ni nuevos proveedores de pago. Pendientes: prueba Gemini autenticada con cuota existente, activación y recepción push en teléfono real, despacho automático de avisos, conciliación histórica y validación de todas las áreas con datos reales. Las pruebas usan registros ficticios; no certifican datos comerciales ni entrega de avisos.
