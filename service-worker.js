@@ -9,7 +9,7 @@ const RELEASE = '13.3.0';
 const APP_SHELL = [
   './app-version.json','./css/natura.css',
   './icons/icon-144.png','./icons/icon-180.png','./icons/icon-192.png','./icons/icon-48.png','./icons/icon-512.png','./icons/icon-72.png','./icons/icon-96.png',
-  './index.html','./js/install-assistant.js','./css/install-assistant.css','./js/finance-dashboard-core.js','./js/finance-dashboard.js','./css/interface-v133.css','./js/app-update.js','./js/lazy-assets.js','./js/app.js','./js/auth.js','./js/clients.js','./js/db.js','./js/inbox.js','./js/inbox-push.js',
+  './index.html','./js/install-assistant.js','./js/pepe-context.js','./css/install-assistant.css','./js/finance-dashboard-core.js','./js/finance-dashboard.js','./css/interface-v133.css','./js/app-update.js','./js/lazy-assets.js','./js/app.js','./js/auth.js','./js/clients.js','./js/db.js','./js/inbox.js','./js/inbox-push.js',
   './js/pricegroups.js','./js/products.js','./js/sales.js','./js/settings.js','./js/state.js','./js/financial-core.js','./js/commercial-rules-core.js',
   './js/supabase-config.js','./js/supabase-sync.js','./js/ui-helpers.js','./js/commercial-cloud.js','./js/commercial-core.js','./js/stability.js',
   './js/offline-continuity.js','./js/navigation-shell.js','./js/ai-dictation.js','./js/ai-loader.js','./js/pin-reference-v131.js','./vendor/leaflet/leaflet.js','./vendor/leaflet/leaflet.css','./js/tech-supervisor.js','./js/agent-center.js','./js/agent-orchestrator.js','./js/intelligent-workspace.js','./manifest.json',

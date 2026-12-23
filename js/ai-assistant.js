@@ -54,6 +54,7 @@
   function directorModeKeyV830(){ return `nv_ai_director_mode_v830_${userKey()}`; }
   function controlTasksKeyV832(){ return `nv_ai_control_tasks_v832_${userKey()}`; }
   function controlAlertStateKeyV832(){ return `nv_ai_control_alert_state_v832_${userKey()}`; }
+  function contextScopeV134(){const s=window.AppState?.session;const url=window.NATURA_ONLINE_CONFIG?.supabaseUrl;return adminAllowed()&&s?.onlineUserId&&url?url+':'+String(s.onlineUserId):'';}
   function dailySummaryKeyV832(){ return `nv_ai_daily_summary_v832_${userKey()}`; }
   function weeklySummaryKeyV835(){ return `nv_ai_weekly_summary_v835_${userKey()}`; }
   function proactiveStateKeyV835(){ return `nv_ai_proactive_state_v835_${userKey()}`; }
@@ -61,7 +62,7 @@
   function setDirectorModeV830(value){ directorModeV830=['auto','operate','analyze'].includes(value)?value:'auto'; try{localStorage.setItem(directorModeKeyV830(),directorModeV830);}catch(_){} updateDirectorModeUIV830(); }
   function isOperationalCommandV830(value){ const q=normalizedName(value); if(isSalesOpsV11(value))return true; if(/^(cuanto|cuantos|cuantas|cual|cuales|como|por que|que)\b|\b(analiza|compara|explica|muestrame un resumen|estadisticas)\b/.test(q.replace(/^¿/,'')))return false; return /(vende|venta|vender|cotiza|cotizacion|cotización|recibo|pago|pag[oó]|cuota|plan de pago|rendicion|rendición|registra|prepara|elabora|genera|hazme|descuento|rebaja|precio final|promocion|promoción|producir|produccion|producción|orden de produccion|tarea|recordatorio|seguimiento)/.test(q); }
   function effectiveDirectorModeV830(question){ return directorModeV830==='auto'?(isOperationalCommandV830(question)?'operate':'analyze'):directorModeV830; }
-  function updateDirectorModeUIV830(){ document.querySelectorAll('[data-ai-mode-v830]').forEach(b=>b.classList.toggle('active',b.dataset.aiModeV830===directorModeV830)); const label=document.getElementById('nvAiModeLabelV830'); if(label)label.textContent=directorModeV830==='operate'?'Preparar operación':directorModeV830==='analyze'?'Analizar negocio':'Automático'; }
+  function updateDirectorModeUIV830(){ document.querySelectorAll('[data-ai-mode-v830]').forEach(b=>{const active=b.dataset.aiModeV830===directorModeV830;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}); const label=document.getElementById('nvAiModeLabelV830'); if(label)label.textContent=directorModeV830==='operate'?'Preparar operación':directorModeV830==='analyze'?'Analizar negocio':'Automático'; }
   function readComposerDraft(){ try{return String(localStorage.getItem(composerDraftKey())||'').slice(0,1200);}catch(_){return'';} }
   function saveComposerDraft(value){ try{const v=String(value||'').slice(0,1200);if(v)localStorage.setItem(composerDraftKey(),v);else localStorage.removeItem(composerDraftKey());}catch(_){} }
   function clearComposerDraft(){ try{localStorage.removeItem(composerDraftKey());}catch(_){} }
@@ -1560,7 +1561,14 @@
       ||/^(?:muestra(?:me)?|lista|dame)\b.*\b(?:clientes?|clientas?)\b/.test(lookup);
     const bareName=lookupText.match(/^(?:busca(?:r|me)?|quiero (?:buscar|encontrar))\s+(?:a\s+)?([\p{L}][\p{L}\p{M}' -]{1,75})$/iu)?.[1];
     const plainName=bareName?.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    const queryText=options.stockLookup|| (bareName&&!/\b(?:clientes?|clientas?|ventas?|pedidos?|stock|inventario|cobrar|cobranzas|pagos?|recibos?|facturas?|productos?)\b/.test(plainName)
+    const follow=window.NV134Context?.followup(q,readConversation(),contextScopeV134(),now);
+    if(follow?.clarify){
+      if(pendingQuestion)return;
+      const id=uid();addEntry({role:'user',text:q,requestId:id,at:now});
+      if(input){input.value='';autoGrowComposerV831(input);}clearComposerDraft();
+      addEntry({role:'assistant',requestId:id,at:now,response:{title:'¿Qué quieres consultar?',body:'Indica si te refieres a ventas de ayer, hoy, esta semana o este mes. No tengo una consulta de ventas reciente verificada.',engine:'local',readOnlyQuery:true}});renderConversation(true);return;
+    }
+    const queryText=follow?.question||options.stockLookup|| (bareName&&!/\b(?:clientes?|clientas?|ventas?|pedidos?|stock|inventario|cobrar|cobranzas|pagos?|recibos?|facturas?|productos?)\b/.test(plainName)
       ?'Busca clientes con '+bareName:clientLookup?lookupText:q);
     if(verifiedReaderOnlyV131()){
       if(pendingQuestion)return;
@@ -1584,7 +1592,7 @@
     }
 
     const orderWords=q.split(/\b(?:con\s+)?nota(?: de entrega)?\s*:/i,1)[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    if(!options.localOnly&&/\brepresentantes?\b/.test(orderWords)
+    if(!options.localOnly&&directorModeV830!=='analyze'&&/\brepresentantes?\b/.test(orderWords)
        &&/\b(?:prepara(?:me|r)?|crea(?:me|r)?|arma(?:me|r)?|haz(?:me)?|hace(?:r|me)?|realiza(?:me|r)?|registra(?:me|r)?|vende(?:r|le)?|envia(?:me|r|le)?|despacha(?:me|r)?|programa(?:me|r)?)\b/.test(orderWords)
        &&/\b(?:pedidos?|ventas?|vende(?:r|le)?|envios?|despacho|envia(?:me|r|le)?|despacha(?:me|r)?)\b/.test(orderWords)){
       const draftId=uid(),negated=/\b(?:no|sin)\b/.test(orderWords),send=/\b(?:despacho|envia(?:me|r|le)?|despacha(?:me|r)?)\b/.test(orderWords)||(!/\b(?:pedidos?|ventas?)\b/.test(orderWords)&&/\benvios?\b/.test(orderWords));
@@ -1645,7 +1653,7 @@
       const readinessLookup=/^(?:que (?:pedidos (?:mayoristas )?)?(?:puedo|podemos) (?:entregar|completar)(?: hoy)?(?: con (?:mi |el )?(?:stock|inventario)(?: actual)?)?|(?:cuales|cuantos) pedidos (?:mayoristas )?(?:puedo entregar|tienen stock|puedo completar)(?: hoy)?|pedidos (?:mayoristas )?(?:listos para entregar|que puedo entregar))[?.!]*$/.test(lookup);
       const prioritiesLookup=/^(?:que (?:debo|tengo que|me conviene) (?:atender|hacer|revisar) primero(?: hoy)?|que priorizo(?: hoy)?|prioridades (?:del negocio|de hoy)|que es prioritario hoy)[?.!]*$/.test(lookup);
       const expandedRead=/\b(?:como (?:esta|va|marcha) (?:mi |el )?negocio|resumen (?:del|de mi) negocio|panorama del negocio|inventario completo|reponer|quienes me deben|cuanto cuesta|cuanto vale|precio(?:s)? (?:publico |mayorista |revendedor )?(?:de|del|de la))\b/.test(lookup);
-      const needsVerifiedRead=clientCountLookup||expandedRead||clientLookup||periodSales||pendingWholesale||stockLookup||collectLookup||readinessLookup||prioritiesLookup;
+      const needsVerifiedRead=!!follow||clientCountLookup||expandedRead||clientLookup||periodSales||pendingWholesale||stockLookup||collectLookup||readinessLookup||prioritiesLookup;
       const deterministic=!needsVerifiedRead&&mode==='operate'?directorOperationalResponseV830(q):null;
       let live=null, attemptedLive=false;
       if(!financialEstimate&&!clientCountLookup&&!options.localOnly&&!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
@@ -1662,6 +1670,8 @@
         const checked=verified?new Intl.DateTimeFormat('es-BO',{timeZone:'America/La_Paz',hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(live.checked_at)):'';
         const stockChoices=['product_stock','product_price'].includes(live.intent)&&verified&&Array.isArray(live.matches)?live.matches.slice(0,6).filter(x=>x&&typeof x.name==='string'&&x.name).map(x=>({...x,kind:live.intent==='product_price'?'price':'stock'})):[];
         response={title:titles[live.intent]||'Consulta del negocio',body:esc(stockChoices.length?'Encontré varios productos. Elegí cuál querés consultar.':live.answer),stockChoices,businessReport:businessReportV131(live),deliveryReport:deliveryReadinessReportV131(live),action:live.intent==='delivery_readiness'?{tab:'pedidos',label:'Abrir Pedidos'}:null,clientMatches:await verifiedClientRowsV131(live,verified),engine:live.partial&&live.verifiedParts>0?'partial-verified':verified?(live.partial?'partial-verified':'supabase'):live.intent==='clarify'?'local':'unverified',readOnlyQuery:true,diagnostic:[live.interpreter==='gemini'?'Interpretado por Gemini: '+live.interpreted_query+'.':null,live.partial&&live.verifiedParts?'Verificación parcial en Supabase.':verified?'Consultado en Supabase a las '+checked+' (hora de Bolivia).':''].filter(Boolean).join(' ')};
+      } else if(follow){
+        response={title:'Ventas sin verificar',body:'No pude actualizar el periodo solicitado desde Supabase. No usé los importes anteriores.',engine:'unverified',readOnlyQuery:true};
       } else if(expandedRead&&!options.localOnly){
         response={title:'Consulta sin verificar',body:'No pude confirmar el dato solicitado en Supabase. No tomaré una decisión a partir de una cifra no verificada.',engine:'unverified',readOnlyQuery:true};
       } else if(prioritiesLookup&&!options.localOnly){
@@ -1702,6 +1712,7 @@
         }
       }
       if(mode==='analyze'){response.operationalReady=false;response.proposals=(response.proposals||[]).filter(a=>['open_tab','open_backorders','open_receipt'].includes(a.type));}
+      if(live&&response.engine==='supabase')response.nv134ReadContext=window.NV134Context?.context(live,contextScopeV134())||null;
       response.directorMode=mode;
       const evidence=window.NVCoreSyncEvidence;
       if(!response.readOnlyQuery&&!response.clarification&&(!navigator.onLine||!evidence||evidence.userId!==window.AppState?.session?.userId||Date.now()-evidence.confirmedAt>300000)){response.diagnostic=[response.diagnostic,'La copia local no tiene sincronización central reciente confirmada. Verifica los importes antes de operar.'].filter(Boolean).join(' ');}
@@ -1774,6 +1785,7 @@
         <div class="nvAiChatColumnV825" aria-label="Chat con el asistente">
           <dialog class="nvAiToolsDialogV131" id="nvAiToolsDialogV131" aria-labelledby="nvAiToolsTitleV131">
             <div class="nvAiToolsHeadV131"><h2 id="nvAiToolsTitleV131">Panel gerencial</h2><button type="button" id="nvAiCloseToolsV131" aria-label="Cerrar herramientas">✕</button></div>
+            <section class="nv134ToolGroup" aria-label="Dirección inteligente"><strong>Modo de Pepe: <span id="nvAiModeLabelV830">Automático</span></strong><div class="nv134ModeRow" role="group" aria-label="Modo de trabajo"><button type="button" class="btn outline" data-ai-mode-v830="auto">Automático</button><button type="button" class="btn outline" data-ai-mode-v830="analyze">Analizar</button><button type="button" class="btn outline" data-ai-mode-v830="operate">Preparar</button></div><small>Preparar nunca confirma ni guarda cambios automáticamente.</small><div class="nv134ModeRow"><button type="button" class="btn" id="nv134AdminCenter">Centro administrativo</button><button type="button" class="btn outline" id="nv134FullReview">Diagnóstico del negocio</button><button type="button" class="btn outline" id="nv134Finance">Finanzas</button><button type="button" class="btn outline" id="nv134Tech">Supervisor</button></div></section>
             
           <section class="nvAiDashboardV824" id="nvAiDashboardV824"><div class="nvAiDashboardBodyV824"><div class="nvAiQuickStats"><div><small>Ventas 30 días</small><b id="nvAiStatSales">${money(st.revenue)}</b></div><div><small>Utilidad estimada</small><b id="nvAiStatProfit">${money(st.profit)}</b></div><div><small>Stock crítico</small><b id="nvAiStatStock">${ss.critical.length}</b><div id="nvAiPanelCriticalStockV1322" style="overflow-wrap:anywhere">${renderPanelCriticalStockV1322(ss)}</div></div><div><small>Clientes sin recompra</small><b id="nvAiStatFollow">${cs.inactive.length}</b><div id="nvAiPanelRepeatClientsV1322">${renderPanelRepeatClientsV1322(cs)}</div></div><div><small>Salud operativa</small><b id="nvAiStatHealthV832">${businessEvaluationV832().score}/100</b><small id="nvAiHealthReviewV1322" style="display:block;white-space:normal;line-height:1.4">${esc(renderHealthReviewV1322())}</small></div><div><small>Tareas pendientes</small><b id="nvAiStatTasksV832">${readControlTasksV832().filter(x=>['pending','in_progress'].includes(x.status)).length}</b></div></div><section class="nvAiRecPanel"><div class="nvAiRecHead"><strong>Recomendaciones de hoy</strong><button id="nvAiRefreshRec" type="button">Actualizar</button></div><div id="nvAiRecommendations" class="nvAiRecommendations"></div></section><div class="nvAiTopicTabs" id="nvAiTopicTabs"></div></div></section>
           <div class="nvAiTopics" style="display:flex;gap:6px;flex-wrap:wrap" role="group" aria-label="Consultas rápidas"><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántas ventas se registraron hoy?">Ventas de hoy</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Qué productos tienen stock crítico?">Stock crítico</button><button class="btn outline sm" type="button" data-nv-ai-local="¿Cuántos pedidos mayoristas están por entregar?">Pedidos</button></div>
@@ -1797,7 +1809,14 @@
     },true);
     document.getElementById('nvAiFeed').addEventListener('scroll',updateJumpV824,{passive:true});
 
-    directorModeV830='auto';
+    directorModeV830=verifiedReaderOnlyV131()?'analyze':readDirectorModeV830();
+    main.querySelectorAll('[data-ai-mode-v830]').forEach(b=>{b.onclick=()=>{if(adminAllowed()&&!verifiedReaderOnlyV131())setDirectorModeV830(b.dataset.aiModeV830);};});
+    updateDirectorModeUIV830();
+    const runTool=fn=>{if(!adminAllowed()||verifiedReaderOnlyV131())return;toolsDialog.close();fn();};
+    document.getElementById('nv134AdminCenter').onclick=()=>runTool(openAdministrativeCenterV840);
+    document.getElementById('nv134FullReview').onclick=()=>runTool(()=>void ask('Panorama del negocio'));
+    document.getElementById('nv134Finance').onclick=()=>runTool(()=>window.NV133Finance?.open());
+    document.getElementById('nv134Tech').onclick=()=>runTool(()=>window.nv124OpenSupervisor?.());
     document.getElementById('nvAiChatsTopV131').onclick=showConversationHistoryV824;
     document.getElementById('nvAiNewV824').onclick=()=>{ if(!window.confirm||window.confirm('¿Iniciar una conversación nueva? La actual quedará guardada en Historial.')) startNewConversationV824(); };
     document.getElementById('nvAiJumpLatestV824').onclick=()=>scrollLatestV824(true);
