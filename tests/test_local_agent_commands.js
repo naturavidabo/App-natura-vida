@@ -24,6 +24,17 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  const browser=vm.runInNewContext(ui.slice(ui.indexOf(' const instructionText='),ui.indexOf(' async function syncResult'))+';({inventoryCommandIntent,localInstructionNotice})');
  for(const q of ['Súbele cinco al aceite de cien','Agrega cinco unidades','Déjalo en treinta','Súbele al aceite de cien','Cambia el precio público del aceite a Bs 60'])assert.equal(browser.inventoryCommandIntent(q),true,q);
  assert.equal(browser.inventoryCommandIntent('¿Cuánto stock tengo en Natura?'),false);
+ const naturalPrice='Cambia el precio en el inventario del aceite de 500 ML de frasco de vidrio de 130 a 120 bolivianos';
+ const catalog500=[{id:'pet',name:'Aceite de Coco (500 ml / Frasco PET)',public_price:115},{id:'glass',name:'Aceite de Coco (500 ml / Frasco VIDRIO)',public_price:130}];
+ for(const phrase of [naturalPrice,'Pepe, '+naturalPrice,'Baja el precio público del aceite de 500 ml frasco vidrio de Bs 130 a Bs 120']){
+  assert.equal(browser.inventoryCommandIntent(phrase),true,phrase);const c=parseCommand(phrase);assert.equal(c?.kind,'price',phrase);assert.equal(c.expectedBefore,130);assert.equal(c.value,120);
+  const choice=proposal(c,catalog500);assert.equal(choice.draft,undefined);assert.deepEqual(choice.choices.map(x=>x.id),['glass']);assert.equal(proposal(c,catalog500,'pet').draft,undefined);
+  const verified=proposal(c,catalog500,'glass');assert.equal(verified.draft.before,130);assert.equal(verified.draft.after,120);
+  assert.equal(proposal(c,catalog500.map(p=>({...p,public_price:125})),'glass').draft,undefined);
+ }
+ assert.equal(parseCommand('No '+naturalPrice),null);assert.equal(parseCommand(naturalPrice+' y cambia el stock'),null);
+ assert.equal(parseCommand('Cambia el precio del aceite de 500 ml de 130 a 120 bolivianos'),null);
+ assert.equal(browser.inventoryCommandIntent('Cambia el precio de la venta de Juan'),false);
  assert.equal(browser.localInstructionNotice('Súbele cinco al aceite de cien'),'');
  assert.match(browser.localInstructionNotice('Déjalo en treinta'),/no se modificó/i);
  assert.match(browser.localInstructionNotice('Agrega cinco unidades'),/a qué producto/i);

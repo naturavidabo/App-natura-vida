@@ -1166,7 +1166,7 @@
     const v11=salesOpsResponseV11(question)||auditOrAdviceV11(question);
     if(v11){
       const r=enrichResponse(v11,question);
-      r.engine='director';r.model='Núcleo operativo Natura Vida';r.confidence='alta';r.directorMode='operate';
+      r.engine='director';r.model='Núcleo operativo Natura Vida';r.confidence=v11.title==='No encontré esa venta'?'baja':'alta';r.directorMode='operate';
       r.body=`<span class="nvAiDirectorStampV830">Núcleo operativo verificable</span>${r.body||''}`;
       return r;
     }
@@ -1605,6 +1605,9 @@
       }});
       renderConversation(true);renderThreadPanelV825();
       return;
+    }
+    if(window.nv12IsInventoryCommand?.(q)&&(options.localOnly||directorModeV830==='analyze')){
+      if(pendingQuestion)return;const id=uid();addEntry({role:'user',text:q,requestId:id,at:now});if(input){input.value='';autoGrowComposerV831(input);}clearComposerDraft();addEntry({role:'assistant',requestId:id,at:Date.now(),response:{title:'Orden de inventario reconocida',body:'Estás en modo de análisis. Cambia a Automático o Preparar para revisar esta operación. No modifiqué precios ni stock.',engine:'local',readOnlyQuery:true}});renderConversation(true);renderThreadPanelV825();return;
     }
     if(!options.localOnly && directorModeV830!=='analyze' && window.nv12IsInventoryCommand?.(q)){
       const author=userKey(), id=uid();

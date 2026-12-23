@@ -20,27 +20,28 @@
   const box=el('div');box.className='nvStockReviewV131';
   const title=el('div');title.append(el('strong',d.product_name||'Producto'),el('small','SKU: '+(d.sku||'sin código')));
   const metrics=el('dl');
-  const values=d.kind==='stock'?[['Stock físico actual',amount(d,d.before)],['Comprometido',Number.isSafeInteger(d.committed)?amount(d,d.committed):'No verificado'],['Disponible actual',amount(d,stockValue(d,'before'))],['Ingreso','+'+amount(d,d.delta)],['Stock físico final',amount(d,d.after)],['Disponible final',amount(d,stockValue(d,'after'))]]:[['Precio actual',amount(d,d.before)],['Precio final',amount(d,d.after)]];
+  const values=d.kind==='stock'?[['Stock físico actual',amount(d,d.before)],['Comprometido',Number.isSafeInteger(d.committed)?amount(d,d.committed):'No verificado'],['Disponible actual',amount(d,stockValue(d,'before'))],['Ingreso','+'+amount(d,d.delta)],['Stock físico final',amount(d,d.after)],['Disponible final',amount(d,stockValue(d,'after'))]]:[['Precio público actual',amount(d,d.before)],['Precio público nuevo',amount(d,d.after)]];
   for(const [k,v] of values){const group=el('div');group.append(el('dt',k),el('dd',v));metrics.append(group);}
   box.append(title,metrics);return box;
  }
- const instructionText=q=>String(q||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ').replace(/^por favor,? /,'').replace(/,? por favor[.!]?$/,'').replace(/[.!]$/,'');
+ const instructionText=q=>String(q||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ').replace(/^(?:(?:pepe|por favor|a ver|bueno)[,;:]\s*|por favor\s+|pepe\s+){1,3}/,'').replace(/^[¿¡]+\s*/,'').replace(/,? por favor[.!]?$/,'').replace(/[.!]$/,'');
  const incrementVerb='(?:ingresa|ingresar|ingresale|incorpora|incorporar|mete|metele|agrega|agregar|agregale|anade|anadir|anadele|aumenta|aumentar|aumentale|incrementa|incrementar|incrementale|suma|sumar|sumale|sube|subir|subele)';
  const beginsIncrement=new RegExp('^(?:no )?'+incrementVerb+'\\b');
  const mentionsAdjustment=/^(?:no )?(?:deja|dejalo|dejala|fija|fijalo|pon|ponlo|ponle|ajusta|ajustalo)\b.*\b(?:stock|existencias|unidades|en\s+[a-z0-9]+$)/;
- const inventoryPrice=/^(?:no )?(?:cambia|cambiar|modifica|actualiza|fija|establece|pon) (?:el )?precio publico\b/;
+ const inventoryPrice=/^(?:no )?(?:cambia|cambiar|modifica|modificar|actualiza|actualizar|fija|establece|pon|ajusta|baja|bajar|reduce|sube|subir) (?:el )?precio(?: publico)?\b/;
+ function priceOrderIntent(text){return inventoryPrice.test(text)&&(!/\b(?:venta|recibo|factura|pedido|cliente|cobro|saldo)\b/.test(text)||/\b(?:inventario|precio publico)\b/.test(text));}
  const quantityStart=/^(?:\d|un(?:a|o)?\b|dos\b|tres\b|cuatro\b|cinco\b|seis\b|siete\b|ocho\b|nueve\b|diez\b|once\b|doce\b|trece\b|catorce\b|quince\b|dieci|veint|treinta\b|cuarenta\b|cincuenta\b|sesenta\b|setenta\b|ochenta\b|noventa\b|cien\b)/;
  function inventoryCommandIntent(q){
   const text=instructionText(q).replace(/^(?:quiero que|necesito que|podrias|puedes) /,'').replace(/^(?:ingreses|agregues|anadas|sumes|incrementes) /,'agrega ').replace(/^(?:cambies|modifiques|actualices) /,'cambia ');
   if(!text||text.length>500)return false;
-  if(inventoryPrice.test(text)||mentionsAdjustment.test(text))return true;
+  if(priceOrderIntent(text)||mentionsAdjustment.test(text))return true;
   if(!beginsIncrement.test(text)||/\b(?:precio|saldo|cobro|factura|recibo|tarea|descuento)\b/.test(text))return false;
   return /\b(?:stock|existencias|inventario|unidad(?:es)?|frasco(?:s)?)\b/.test(text)||quantityStart.test(text.replace(beginsIncrement,'').trim())||/^subele\b/.test(text);
  }
  function localInstructionNotice(q){
   const text=instructionText(q);
   if(/^no\b/.test(text)&&inventoryCommandIntent(text))return 'No preparé ningún cambio.';
-  if(inventoryPrice.test(text))return '';
+  if(priceOrderIntent(text))return '';
   if(mentionsAdjustment.test(text)||new RegExp('^'+incrementVerb+' (?:el )?stock .+ a (?:[0-9]+|[a-z]+(?: y [a-z]+)?)(?: unidad(?:es)?)?$').test(text))return '¿Quieres sumar unidades o fijar el total? Aquí puedes sumar. Para fijar el total, usa Inventario → Editar producto → Stock actual. No se modificó nada.';
   if(beginsIncrement.test(text)){
    const rest=text.replace(beginsIncrement,'').trim().replace(/^(?:a(?:l)? inventario|en (?:el )?inventario),?\s+/, '');
