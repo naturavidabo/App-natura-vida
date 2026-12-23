@@ -1,8 +1,6 @@
 {
-  "version": "13.4.0",
-  "build": "2026-12-23-v13-4-0",
+  "version": "13.4.1",
+  "build": "2026-12-23-v13-4-1",
   "channel": "stable",
-  "label": "Natura Vida V13.4.0 — Pepe Director Inteligente",
-  "createdAt": "2026-12-23T07:32:00Z",
-  "releasedAt": "2026-12-23T07:43:38.639Z"
+  "label": "Natura Vida V13.4.1 — Órdenes naturales de inventario"
 }

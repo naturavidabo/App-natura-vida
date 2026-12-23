@@ -1,7 +1,7 @@
 /* app-update.js — V13.1.0: actualización segura con sesión persistente. */
 
 (() => {
-  const CURRENT_VERSION = '13.4.0';
+  const CURRENT_VERSION = '13.4.1';
   const BUILD_ID = CURRENT_VERSION + ' · chat 2';
   const UPDATE_DIAG_KEY = 'nv833-update-diagnostics';
   const RELOAD_GUARD_KEY = 'nv833-controller-reload';
