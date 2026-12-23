@@ -12,6 +12,6 @@ if(url!=='https://ptdvawqjvlsqqynqdxdy.supabase.co'||!key)throw Error('Incorrect
 let publicKey=/^sb_publishable_[A-Za-z0-9_-]{16,}$/.test(key);
 if(!publicKey){try{const jwt=JSON.parse(Buffer.from(key.split('.')[1],'base64url').toString());publicKey=jwt.role==='anon'&&jwt.ref==='ptdvawqjvlsqqynqdxdy';}catch{}}
 if(!publicKey)throw Error('Only a public publishable/anon key from Natura Vida is allowed');
-const cfg={enabled:true,supabaseUrl:url,supabaseAnonKey:key,productImagesBucket:'product-images',mode:'supabase-only-realtime',version:'13.2.2',externalAIEnabled:false,agentGeminiIntentEnabled:flags.includes('--gemini-approved'),assistantReadOnly:false,assistantRepresentativeOrdersEnabled:false,bankVerificationEnabled:false,bankRefundsEnabled:false};
+const cfg={enabled:true,supabaseUrl:url,supabaseAnonKey:key,productImagesBucket:'product-images',mode:'supabase-only-realtime',version:'13.4.0',externalAIEnabled:false,agentGeminiIntentEnabled:flags.includes('--gemini-approved'),assistantReadOnly:false,assistantRepresentativeOrdersEnabled:false,bankVerificationEnabled:false,bankRefundsEnabled:false};
 fs.writeFileSync(out,'/* Generated official candidate configuration. No server secrets. */\nwindow.NATURA_ONLINE_CONFIG=Object.freeze('+JSON.stringify(cfg,null,2)+');\n',{flag:'wx'});
 console.log('Config prepared separately; no deployment performed. Gemini intent '+(cfg.agentGeminiIntentEnabled?'opt-in':'paused'));

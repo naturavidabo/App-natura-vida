@@ -1,8 +1,8 @@
 {
-  "name": "Natura Vida V13.3.0",
+  "name": "Natura Vida V13.4.0",
   "short_name": "Natura Vida",
   "description": "Gestión comercial, inventario, ventas y centro inteligente Natura Vida",
-  "start_url": "./index.html?v=13.3.0",
+  "start_url": "./index.html?v=13.4.0",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
@@ -58,5 +58,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "./index.html?v=13.3.0"
 }
