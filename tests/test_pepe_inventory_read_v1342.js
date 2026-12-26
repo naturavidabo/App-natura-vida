@@ -1,0 +1,20 @@
+const assert=require('node:assert/strict');
+const {parse,summarize,read}=require('../js/pepe-inventory-read');
+const question='Cuántos aceites de 500 ML tenemos disponibles';
+const q=parse(question);
+assert.deepEqual(q.wanted,['aceite','500','ml']);
+for(const v of ['¿Cuántos aceites de 500ml quedan?','Cuánto stock de aceite de coco de 500 ml','Pepe, ¿cuántos aceites de 500 mililitros hay?','Cuántos aceites tenemos disponibles'])assert(parse(v),v);
+for(const v of ['Agrega 10 aceites de 500 ml','Cuántos clientes tenemos','Cuántos aceites vendimos','Cuántos aceites de 500 ml tenemos y cambia el precio','Stock de SKU COCO500','Cuántas ventas tenemos','Cuántas personas tenemos'])assert.equal(parse(v),null,v);
+const products=[{id:'a',name:'Aceite de Coco 500ml (vidrio)'},{id:'b',name:'Aceite de Coco 500 ml (PET)'},{id:'c',name:'Aceite de Coco 5000 ml'},{id:'d',name:'Aceite de Coco 500 ml (otro)'},{id:'e',name:'Crema 500 ml'},{id:'f',name:'Aceite 500 g + 100 ml'}];
+const balances={a:7,b:3,c:99,d:-2,e:40,f:20};
+let result=summarize(q,products,balances);
+assert.equal(result.stock,10);assert.equal(result.count,3);assert.match(result.answer,/faltan 2/);assert.doesNotMatch(result.answer,/5000 ml/);
+result=summarize(q,products,{...balances,b:null});assert(result.partial);assert.equal(result.stock,null);assert.match(result.answer,/parcial/);
+assert.throws(()=>summarize(q,products,{a:7}),/incompleto/);
+assert.equal(summarize(q,[],{}).count,0);
+(async()=>{
+ const sb={auth:{getSession:async()=>({data:{session:{user:{id:'admin'}}}})},rpc:async name=>{assert.equal(name,'nv131_inventory_balance');return {data:balances};},from:()=>({select(){return this;},eq(){return this;},order(){return this;},async range(){return {data:products,count:products.length};}})};
+ assert.equal((await read(q,sb,id=>!id||id==='admin')).stock,10);
+ await assert.rejects(read(q,sb,id=>!id||id==='other'),/Sesión/);
+ console.log('Inventario natural: presentación exacta, plural, totales, faltantes, parciales y autorización.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

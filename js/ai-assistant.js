@@ -1060,7 +1060,7 @@
     if (/qué debo|prioridad|alerta|recomienda|recomendación/.test(q)) { const rec=recommendations(); return {title:'Prioridades recomendadas',body:rec.length?'Estas recomendaciones se basan en datos y reglas locales verificables.':'No detecté alertas relevantes con los datos disponibles.',list:rec.map(x=>`${x.title} — ${x.detail}`),suggestions:rec.slice(0,3).map(x=>x.question)}; }
     if (/mensaje|whatsapp/.test(q)) return {title:'Mensaje sugerido',body:'Buenas tardes. Esperamos que se encuentre muy bien. Queríamos consultar si necesita reponer sus productos Natura Vida. Podemos prepararle su pedido y coordinar la entrega. <br><br><small>Revisa y personaliza el texto antes de enviarlo.</small>'};
     if (/descuento|promoci/.test(q)) { const product=productByQuestion(q); const pm=q.match(/(\d+(?:[.,]\d+)?)\s*%/); const pct=pm?Number(pm[1].replace(',','.')):5; const sim=discountSimulation(product,pct,1); if(sim) return {title:`Simulación: ${product.name||'Producto'}`,body:`Con ${sim.pct}% de descuento, el precio sería ${money(sim.final)}, la utilidad por unidad ${money(sim.final-sim.cost)} y el margen ${sim.margin.toFixed(1)}%. ${sim.allowed?'<b>Está dentro del margen mínimo.</b>':'<b>No cumple el margen mínimo configurado.</b>'}`,cards:[['Precio actual',money(sim.price)],['Precio final',money(sim.final)],['Margen',sim.margin.toFixed(1)+'%'],['Resultado',sim.allowed?'Permitido':'No recomendado']],action:{label:'Abrir reglas comerciales',tab:'reglas-comerciales'}}; return {title:'Simulación comercial segura',body:'Indica el nombre del producto y el porcentaje. Ejemplo: “Simula 5% de descuento para Aceite de Coco 500 ml”.',action:{label:'Abrir reglas comerciales',tab:'reglas-comerciales'}}; }
-    return {title:'No entendí el mensaje',body:'¿Qué necesitás? Podés escribirlo de otra forma o tocar una de estas opciones.',clarification:true,suggestions:['Dame un resumen','¿Qué debo atender primero?','¿Qué productos dejan mayor utilidad?','¿Cuánto falta por cobrar?']};
+    return {title:'Necesito un detalle',body:'¿Qué dato quieres consultar o qué tarea quieres preparar? Indica el producto, cliente o área correspondiente.',clarification:true};
   }
 
   // ===== V11: secretaría, auditoría y consejería de ventas (cálculos por código, acciones con tu aprobación) =====
@@ -1404,7 +1404,7 @@
     if(verifiedReaderOnlyV131())r={...r,proposals:[],action:null};
     const source=r.clarification?'':r.engine==='partial-verified'?'<span class="nvAiAnswerSource fallback">Verificación parcial</span>':r.engine==='supabase'?'<span class="nvAiAnswerSource local">Supabase · verificado</span>':r.engine==='unverified'?'<span class="nvAiAnswerSource fallback">Sin dato confirmado</span>':r.engine==='external'?`<span class="nvAiAnswerSource external">IA · ${esc(r.model||'Motor externo')}</span>`:r.engine==='director'?'<span class="nvAiAnswerSource directorV830">Director operativo</span>':r.engine==='local-fallback'?'<span class="nvAiAnswerSource fallback">Respaldo local</span>':'<span class="nvAiAnswerSource local">Cálculo local</span>';
     const confidence=r.confidence?`<span class="nvAiConfidence">Confianza ${esc(r.confidence)}</span>`:'';
-    return `<article class="nvAiMessage assistant" data-request-id="${esc(entry.requestId||'')}"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><div class="nvAiAnswerHead"><strong>${esc(r.title)}</strong><span>${source}${confidence}</span></div>${renderBusinessReportV131(r)}${r.cards?`<div class="nvAiMetrics">${r.cards.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}${r.table?`<div class="nvAiTable"><div class="head"><span>Producto</span><span>Unid.</span><span>Utilidad</span><span>Margen</span></div>${r.table.map(row=>`<div>${row.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`).join('')}</div>`:''}${r.proposals?.length?`<div class="nvAiActionPanel ${r.operationalReady?'readyV829':''}"><span>${r.operationalReady?'Trabajo listo para revisión':'Acciones con confirmación'}</span><div class="nvAiActionGrid">${r.proposals.map((a,index)=>`<button class="${index===0&&r.operationalReady?'primaryV829':''}" type="button" data-ai-action="${esc(encodeURIComponent(JSON.stringify(a)))}"><b>${esc(a.label)}</b><small>${esc(a.summary||'Revisar antes de continuar')}</small></button>`).join('')}</div></div>`:''}${!verifiedReaderOnlyV131()&&r.repDraft?`<button type="button" class="btn outline" data-ai-rep-draft="${esc(r.repDraft)}">Revisar borrador</button>`:''}${r.clientMatches?.length?`<div class="nvAiStartCardsV131" role="group" aria-label="Fichas encontradas">${r.clientMatches.map((c,i)=>`<button type="button" data-ai-client-id="${esc(c.id)}" data-ai-client-name="${esc(c.name)}" data-ai-client-description="${esc(c.description||'')}"><b>${esc(c.name)}${wholesaleBadgeV131(c.customer_type)}</b><span>${esc(c.description||'Sin zona registrada')} · Ver ficha${r.clientMatches.filter(x=>x.name===c.name&&x.description===c.description).length>1?' '+(i+1):''}</span></button>`).join('')}</div>`:''}${r.list?.length?`<ul>${r.list.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${r.diagnostic?`<div class="nvAiDiagnosticV824"><strong>${r.readOnlyQuery?'Verificación de datos':'Diagnóstico del motor'}</strong><br>${esc(r.diagnostic)}</div>`:''}${r.action&&!r.proposals?.some(a=>a.type==='open_tab'&&a.tab===r.action.tab)?`<button class="nvAiInlineAction" type="button" data-ai-tab="${esc(r.action.tab)}">${esc(r.action.label)}</button>`:''}${r.stockChoices?.length?`<div class="nvAiStartCardsV131" aria-label="Productos encontrados">${r.stockChoices.map(x=>`<button type="button" data-ai-stock-name="${esc(x.name)}" data-ai-stock-sku="${esc(x.sku||'')}" data-ai-stock-kind="${x.kind==='price'?'price':'stock'}"><b>${esc(x.name)}</b><span>${x.kind==='price'?'Ver precios':'Ver stock disponible'}</span></button>`).join('')}</div>`:''}${r.suggestions?.length?`<div class="nvAiSuggestions">${r.suggestions.map(x=>`<button type="button" data-ai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}<div class="nvAiSpeechToolsV826"><button type="button" data-ai-speak="${esc(encodeURIComponent(responseSpeechTextV826(r)))}">🔊 Escuchar</button><small>Lectura local del dispositivo · sin micrófono</small></div></div></article>`;
+    return `<article class="nvAiMessage assistant" data-request-id="${esc(entry.requestId||'')}"><div class="nvAiBotMini">${botSvg('mini')}</div><div class="nvAiBubble"><div class="nvAiAnswerHead"><strong>${esc(r.title)}</strong><span>${source}${confidence}</span></div>${renderBusinessReportV131(r)}${r.cards?`<div class="nvAiMetrics">${r.cards.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</div>`:''}${r.table?`<div class="nvAiTable"><div class="head"><span>Producto</span><span>Unid.</span><span>Utilidad</span><span>Margen</span></div>${r.table.map(row=>`<div>${row.map(x=>`<span>${esc(x)}</span>`).join('')}</div>`).join('')}</div>`:''}${r.proposals?.length?`<div class="nvAiActionPanel ${r.operationalReady?'readyV829':''}"><span>${r.operationalReady?'Trabajo listo para revisión':'Acciones con confirmación'}</span><div class="nvAiActionGrid">${r.proposals.map((a,index)=>`<button class="${index===0&&r.operationalReady?'primaryV829':''}" type="button" data-ai-action="${esc(encodeURIComponent(JSON.stringify(a)))}"><b>${esc(a.label)}</b><small>${esc(a.summary||'Revisar antes de continuar')}</small></button>`).join('')}</div></div>`:''}${!verifiedReaderOnlyV131()&&r.repDraft?`<button type="button" class="btn outline" data-ai-rep-draft="${esc(r.repDraft)}">Revisar borrador</button>`:''}${r.clientMatches?.length?`<div class="nvAiStartCardsV131" role="group" aria-label="Fichas encontradas">${r.clientMatches.map((c,i)=>`<button type="button" data-ai-client-id="${esc(c.id)}" data-ai-client-name="${esc(c.name)}" data-ai-client-description="${esc(c.description||'')}"><b>${esc(c.name)}${wholesaleBadgeV131(c.customer_type)}</b><span>${esc(c.description||'Sin zona registrada')} · Ver ficha${r.clientMatches.filter(x=>x.name===c.name&&x.description===c.description).length>1?' '+(i+1):''}</span></button>`).join('')}</div>`:''}${r.list?.length?`<ul>${r.list.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}${r.diagnostic?`<div class="nvAiDiagnosticV824"><strong>${r.readOnlyQuery?'Verificación de datos':'Diagnóstico del motor'}</strong><br>${esc(r.diagnostic)}</div>`:''}${r.action&&!r.proposals?.some(a=>a.type==='open_tab'&&a.tab===r.action.tab)?`<button class="nvAiInlineAction" type="button" data-ai-tab="${esc(r.action.tab)}">${esc(r.action.label)}</button>`:''}${r.stockChoices?.length?`<div class="nvAiStartCardsV131" aria-label="Productos encontrados">${r.stockChoices.map(x=>`<button type="button" data-ai-stock-name="${esc(x.name)}" data-ai-stock-sku="${esc(x.sku||'')}" data-ai-stock-kind="${x.kind==='price'?'price':'stock'}"><b>${esc(x.name)}</b><span>${x.kind==='price'?'Ver precios':'Ver stock disponible'}</span></button>`).join('')}</div>`:''}${r.suggestions?.length?`<div class="nvAiSuggestions">${r.suggestions.map(x=>`<button type="button" data-ai-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}<div class="nvAiSpeechToolsV826"><button type="button" data-ai-speak="${esc(encodeURIComponent(responseSpeechTextV826(r)))}">🔊 Escuchar</button></div></div></article>`;
   }
   function renderEntry(entry){
     if(entry.role==='user') return `<article class="nvAiMessage user" data-ai-entry="${esc(entry.id)}" data-request-id="${esc(entry.requestId||'')}"><div class="nvAiBubble">${esc(entry.text)}</div></article>`;
@@ -1557,6 +1557,7 @@
       .replace(/(?:\s*[,;]\s*|\s+[¿])(?:¿?no\??|por favor)[.!?\s]*$/i,'').replace(/[,;]+$/,'').trim();
     const lookup=lookupText.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const clientCountLookup=isClientCountQuestionV1322(lookup);
+    const inventoryGroup=window.NVPepeInventoryRead?.parse(q);
     const clientLookup=/^(?:clientes?\b|clientas?\b|(?:quiero (?:buscar|encontrar)|busca(?:r|me)?)\s+)/.test(lookup)
       ||/^(?:muestra(?:me)?|lista|dame)\b.*\b(?:clientes?|clientas?)\b/.test(lookup);
     const bareName=lookupText.match(/^(?:busca(?:r|me)?|quiero (?:buscar|encontrar))\s+(?:a\s+)?([\p{L}][\p{L}\p{M}' -]{1,75})$/iu)?.[1];
@@ -1656,14 +1657,25 @@
       const readinessLookup=/^(?:que (?:pedidos (?:mayoristas )?)?(?:puedo|podemos) (?:entregar|completar)(?: hoy)?(?: con (?:mi |el )?(?:stock|inventario)(?: actual)?)?|(?:cuales|cuantos) pedidos (?:mayoristas )?(?:puedo entregar|tienen stock|puedo completar)(?: hoy)?|pedidos (?:mayoristas )?(?:listos para entregar|que puedo entregar))[?.!]*$/.test(lookup);
       const prioritiesLookup=/^(?:que (?:debo|tengo que|me conviene) (?:atender|hacer|revisar) primero(?: hoy)?|que priorizo(?: hoy)?|prioridades (?:del negocio|de hoy)|que es prioritario hoy)[?.!]*$/.test(lookup);
       const expandedRead=/\b(?:como (?:esta|va|marcha) (?:mi |el )?negocio|resumen (?:del|de mi) negocio|panorama del negocio|inventario completo|reponer|quienes me deben|cuanto cuesta|cuanto vale|precio(?:s)? (?:publico |mayorista |revendedor )?(?:de|del|de la))\b/.test(lookup);
-      const needsVerifiedRead=!!follow||clientCountLookup||expandedRead||clientLookup||periodSales||pendingWholesale||stockLookup||collectLookup||readinessLookup||prioritiesLookup;
+      const needsVerifiedRead=!!inventoryGroup||!!follow||clientCountLookup||expandedRead||clientLookup||periodSales||pendingWholesale||stockLookup||collectLookup||readinessLookup||prioritiesLookup;
       const deterministic=!needsVerifiedRead&&mode==='operate'?directorOperationalResponseV830(q):null;
       let live=null, attemptedLive=false;
-      if(!financialEstimate&&!clientCountLookup&&!options.localOnly&&!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
+      if(!financialEstimate&&!clientCountLookup&&!inventoryGroup&&!options.localOnly&&!deterministic&&!window.nv12IsInventoryCommand?.(q)&&window.nv12AskBusinessV131){
         try{live=await withTimeout(window.nv12AskBusinessV131(readinessLookup?'¿Qué pedidos puedo entregar hoy?':queryText),window.NATURA_ONLINE_CONFIG?.agentGeminiIntentEnabled===true||periodSales&&/\bcobrar\b/.test(lookup)?16500:10000);}
         catch(_){attemptedLive=true;}
       }
-      if(financialEstimate){
+      if(inventoryGroup){
+        const unavailable={title:'Inventario sin verificar',body:'No pude consultar las existencias actuales en Supabase. No asumiré que están agotadas.',engine:'unverified',readOnlyQuery:true,action:{tab:'inventario',label:'Abrir inventario'}};
+        response=unavailable;
+        const owner=window.AppState?.session?.onlineUserId;
+        const valid=id=>!!owner&&(!id||id===owner)&&adminAllowed()&&window.AppState?.session?.onlineUserId===owner;
+        if(!options.localOnly&&navigator.onLine&&valid()){
+          try{
+            const result=await withTimeout(window.NVPepeInventoryRead.read(inventoryGroup,getSupabaseForAI(),valid),10000);
+            if(valid())response={title:'Existencias disponibles',body:esc(result.answer),engine:result.partial?'partial-verified':'supabase',readOnlyQuery:true,diagnostic:'Saldo central después de compromisos.',action:{tab:'inventario',label:'Abrir inventario'}};
+          }catch(_){}
+        }
+      } else if(financialEstimate){
         response={...financialEstimate,body:esc(financialEstimate.body),action:{tab:'egresos',label:'Abrir Finanzas'}};
       } else if(clientCountLookup){
         response=await countClientsInSupabaseV1322(options.localOnly===true);
@@ -1722,8 +1734,7 @@
       addEntry({role:'assistant',response,requestId,at:Date.now()});
       if(live?.interpreter==='gemini')updateEngineUI();
       renderThreadPanelV825();
-      const primaryWork=response.operationalReady&&response.proposals?.[0]?response.proposals[0]:null;
-      if(primaryWork)setTimeout(()=>{if(String(window.AppState?.currentTab)==='asistente-ia')openActionReview(primaryWork);},240);
+      // La propuesta permanece en el chat; el usuario abre la revisión expresamente.
     }catch(error){
       if(pendingRequestId===requestId&&adminAllowed()&&requestActor===userKey())addEntry({role:'assistant',requestId,response:{title:'No pude completar la consulta',body:'La operación fue detenida sin guardar cambios. El asistente ya está disponible para volver a intentar.',diagnostic:clampText(error.message||'',220),engine:'local'},at:Date.now()});
     }finally{
@@ -1864,7 +1875,7 @@
 
     aiInput.value=readComposerDraft();
     cleanupAiDictationV131=window.NVAIDictation?.mount({
-      button:document.getElementById('nvAiMicV131'),input:aiInput,status:document.getElementById('nvAiMicStatusV131'),language:'es-BO'
+      button:document.getElementById('nvAiMicV131'),input:aiInput,status:document.getElementById('nvAiMicStatusV131'),language:'es-BO',send:document.getElementById('nvAiSend')
     })||null;
     if(!cleanupAiDictationV131)document.getElementById('nvAiMicV131').onclick=()=>{
       document.getElementById('nvAiMicStatusV131').textContent='Usa el micrófono del teclado para dictar.';
@@ -1872,9 +1883,9 @@
     };
 
     const mountedDictation=cleanupAiDictationV131;
-    aiInput.addEventListener('input',()=>{saveComposerDraft(aiInput.value);autoGrowComposerV831(aiInput);});
+    aiInput.addEventListener('input',()=>{if(!aiInput.readOnly)saveComposerDraft(aiInput.value);autoGrowComposerV831(aiInput);});
     autoGrowComposerV831(aiInput);
-    aiInput.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ask(); } });
+    aiInput.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey&&!aiInput.readOnly){ e.preventDefault(); ask(); } });
     window.removeEventListener('scroll',updateJumpV824); window.addEventListener('scroll',updateJumpV824,{passive:true});
     renderThreadPanelV825();
     if(!verifiedReaderOnlyV131()){ensureDailySummaryV832();syncControlCenterV834({silent:true}).catch(()=>{});}

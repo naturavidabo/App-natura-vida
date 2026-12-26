@@ -5,7 +5,7 @@ window.NATURA_ONLINE_CONFIG=Object.freeze({
   "supabaseAnonKey": "sb_publishable_J5qL2qkklu1tFHJyljrSbQ_VllDwxKT",
   "productImagesBucket": "product-images",
   "mode": "supabase-only-realtime",
-  "version": "13.4.1",
+  "version": "13.4.2",
   "externalAIEnabled": false,
   "agentGeminiIntentEnabled": true,
   "assistantReadOnly": false,

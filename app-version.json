@@ -1,6 +1,8 @@
 {
-  "version": "13.4.1",
-  "build": "2026-12-23-v13-4-1",
+  "version": "13.4.2",
+  "build": "2026-12-26-v13-4-2",
   "channel": "stable",
-  "label": "Natura Vida V13.4.1 — Órdenes naturales de inventario"
+  "label": "Natura Vida V13.4.2 — Dictado visible e inventario natural",
+  "releasedAt": "2026-12-26T23:24:36.258Z",
+  "createdAt": "2026-12-26T23:24:36.258Z"
 }

@@ -2,3 +2,11 @@
 .nv134ToolGroup{display:grid;gap:8px;margin:8px 0;padding:12px;border:1px solid #bcdacb;border-radius:14px;background:#f5fbf7;color:#153c2a}.nv134ToolGroup small{font-size:.82rem;line-height:1.4}.nv134ModeRow{display:flex;flex-wrap:wrap;gap:6px}.nv134ModeRow .btn{flex:1 1 auto;min-height:44px}.nv134ModeRow .btn.active{background:#08613d;color:#fff;border-color:#08613d}.nv134ModeRow button:focus-visible{outline:3px solid #27a775;outline-offset:2px}
 
 .nv134DirectorCard{display:grid;gap:8px;padding:12px;margin:8px 0;border:1px solid #d6e6dc;border-radius:14px;background:white;overflow-wrap:anywhere}.nv134DirectorCard p{margin:0;white-space:pre-line;line-height:1.45}.nv134DirectorCard small{font-size:.8rem;color:#486256}.nv134DirectorCard button{justify-self:start;min-height:44px}
+
+/* Voice feedback is in the composer, never a blocking dialog. */
+#nvAiMicV131[data-nv-voice="opening"],#nvAiMicV131[data-nv-voice="listening"],#nvAiMicV131[data-nv-voice="writing"],#nvAiMicV131[data-nv-voice="processing"]{background:#a92c35!important;color:#fff!important;border-color:#a92c35!important;box-shadow:0 0 0 4px #b52d3630!important}
+#nvAiMicV131[data-nv-voice="listening"],#nvAiMicV131[data-nv-voice="writing"]{animation:nvVoicePulse 1.4s ease-in-out infinite}
+#nvAiMicStatusV131[data-nv-voice="listening"],#nvAiMicStatusV131[data-nv-voice="writing"]{color:#a92c35;font-weight:700}
+#nvAiMicStatusV131[data-nv-voice="idle"]{font-size:.7rem;line-height:1.25}
+@keyframes nvVoicePulse{50%{box-shadow:0 0 0 7px #b52d3629}}
+@media(prefers-reduced-motion:reduce){#nvAiMicV131[data-nv-voice]{animation:none}}

@@ -22,23 +22,20 @@ with sync_playwright() as playwright:
     }""")
     page.add_script_tag(path=root/'js/ai-dictation.js')
     page.evaluate("""() => {window.removeMic=window.NVAIDictation.mount({button:document.querySelector('#mic'),input:document.querySelector('#i'),status:document.querySelector('#s')});}""")
-    def approve(dialog):
-        assert 'enviar tu voz' in dialog.message
-        dialog.accept()
-    page.once('dialog', approve)
+    page.on('dialog', lambda dialog: (_ for _ in ()).throw(AssertionError('Diálogo inesperado')))
     page.get_by_role('button', name='Dictar consulta').tap()
     assert page.evaluate('window.starts') == 1
     assert page.evaluate('window.rec.lang') == 'es-BO'
     page.evaluate("""() => window.rec.onresult({resultIndex:0,results:[Object.assign([{transcript:'irrelevante'}],{isFinal:false})]})""")
-    assert page.locator('textarea').input_value() == 'Pepe'
+    assert page.locator('textarea').input_value() == 'Pepe irrelevante'
     page.evaluate("""() => window.rec.onresult({resultIndex:0,results:[Object.assign([{transcript:'ventas de hoy'}],{isFinal:true})]})""")
     assert page.locator('textarea').input_value() == 'Pepe ventas de hoy'
     page.get_by_role('button', name='Detener dictado').tap()
     assert 'Revisa el texto' in page.get_by_role('status').inner_text()
-    assert page.evaluate('[window.edits,window.sent]') == [1,0]
+    assert page.evaluate('[window.edits,window.sent]') == [3,0]
     page.locator('textarea').fill('Stock del aceite')
     assert page.locator('textarea').input_value() == 'Stock del aceite'
     page.evaluate('window.removeMic()')
     browser.close()
 
-print('Chromium móvil: consentimiento, botones, texto editable y sin envío automático.')
+print('Chromium móvil: sin diálogo, estados visuales, botones, texto editable y sin envío automático.')
