@@ -1734,7 +1734,8 @@
       addEntry({role:'assistant',response,requestId,at:Date.now()});
       if(live?.interpreter==='gemini')updateEngineUI();
       renderThreadPanelV825();
-      // La propuesta permanece en el chat; el usuario abre la revisión expresamente.
+      const primaryWork=response.operationalReady&&response.proposals?.[0]?response.proposals[0]:null;
+      if(primaryWork)setTimeout(()=>{if(String(window.AppState?.currentTab)==='asistente-ia')openActionReview(primaryWork);},240);
     }catch(error){
       if(pendingRequestId===requestId&&adminAllowed()&&requestActor===userKey())addEntry({role:'assistant',requestId,response:{title:'No pude completar la consulta',body:'La operación fue detenida sin guardar cambios. El asistente ya está disponible para volver a intentar.',diagnostic:clampText(error.message||'',220),engine:'local'},at:Date.now()});
     }finally{
