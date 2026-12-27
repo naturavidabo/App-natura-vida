@@ -2,7 +2,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.111.0';
 import { commandGuidance, parseCommand, proposal } from './commands.mjs';
 import { answerBusinessQuery, parseBusinessQuery } from './business-query.mjs';
 import { naturalRead, compatiblePeriod, safeGeminiQuota } from './natural-read.mjs';
-import { uuid, orderData, publicCatalog, signatureOK, sameOrderIntent, boundedBody, signApproval, verifyApproval, privateIntentInput, interpretGeminiRead } from './core.mjs';
+import { uuid, orderData, publicCatalog, signatureOK, sameOrderIntent, boundedBody, signApproval, verifyApproval, privateIntentInput, interpretGeminiRead, geminiOwnerAllowed } from './core.mjs';
 const env=(k)=>Deno.env.get(k)||'';
 const enabled=(k)=>env(k)==='true';
 // Administrator routes may start without optional channel secrets. Explicit false pauses them.
@@ -15,7 +15,7 @@ const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':
 function output(status,data,origin=''){return new Response(JSON.stringify(data),{status,headers:{...headers,...(origin?{'Access-Control-Allow-Origin':origin,'Vary':'Origin'}:{})}});}
 function db(){return createClient(env('SUPABASE_URL'),env('SUPABASE_SERVICE_ROLE_KEY'),{auth:{persistSession:false,autoRefreshToken:false}});}
 async function checked(p){const {data,error}=await p;if(error)throw Error('DB_ERROR');return data;}
-async function admin(req,sb){const token=req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];if(!token)return null;const {data,error}=await sb.auth.getUser(token);if(error||!data.user)return null;const profile=await checked(sb.from('profiles').select('id,commercial_role,role,status').eq('id',data.user.id).maybeSingle());return profile?.commercial_role==='central_admin'&&profile.role==='administrador'&&profile.status==='activo'?profile.id:null;}
+async function admin(req,sb){const token=req.headers.get('authorization')?.match(/^Bearer (.+)$/i)?.[1];if(!token)return null;const {data,error}=await sb.auth.getUser(token);if(error||!data.user)return null;const profile=await checked(sb.from('profiles').select('id,commercial_role,role,status').eq('id',data.user.id).maybeSingle());return profile?.id===data.user.id&&profile.commercial_role==='central_admin'&&profile.role==='administrador'&&profile.status==='activo'?profile.id:null;}
 async function catalog(sb){return await checked(sb.from('products').select(catalogFields).eq('status','active').order('name').limit(200));}
 async function quota(sb,bucket,limit){return await checked(sb.rpc('nv12_take_quota',{p_bucket:bucket,p_limit:limit}));}
 // El catálogo público se responde localmente: no envía consultas a proveedores externos.
@@ -138,6 +138,7 @@ Deno.serve(async req=>{
   return reply(200,{received:true,request_id:body.request_id,status:'pending',duplicate:false});
  }
  const actor=await admin(req,sb);if(!actor)return reply(403,{error:'Administrador central requerido'});
+ const ownerGemini=geminiOwnerAllowed(actor,env('NV_PEPE_GEMINI_OWNER_ID'));
  if(!await quota(sb,'admin:'+actor,60))return reply(429,{error:'Intenta más tarde'});
  if(route==='admin'){
   if(body.action==='commercial_list'||body.action==='commercial_preview'||body.action==='commercial_transition'||body.action==='commercial_prepare'){
@@ -170,11 +171,12 @@ Deno.serve(async req=>{
    if(error){if(['P0001','55P03'].includes(error.code))return reply(409,{error:'El estado, precio o stock cambió. Actualiza antes de repetir.'});throw Error('DB_ERROR');}
    return reply(200,{order:data});
   }
-  if(body.action==='agent_health'){return reply(200,{local:true,approval:(env('NV1322_APPROVAL_SECRET')||env('SUPABASE_SERVICE_ROLE_KEY')).length>=16,gemini_configured:enabled('NV1322_GEMINI_ENABLED')&&Boolean(env('GEMINI_API_KEY'))&&/^gemini-[a-z0-9.-]{1,60}$/.test(env('GEMINI_MODEL')),gemini_scope:'generic_read_intent_only',writes:writesEnabled()});}
+  if(body.action==='agent_health'){return reply(200,{local:true,approval:(env('NV1322_APPROVAL_SECRET')||env('SUPABASE_SERVICE_ROLE_KEY')).length>=16,gemini_configured:ownerGemini&&enabled('NV1322_GEMINI_ENABLED')&&Boolean(env('GEMINI_API_KEY'))&&/^gemini-[a-z0-9.-]{1,60}$/.test(env('GEMINI_MODEL')),gemini_scope:'generic_read_intent_only',writes:writesEnabled()});}
   // Explicit, administrator-only diagnostic. Synthetic text, no customer records.
   if(body.action==='agent_probe'){
-   const configured=enabled('NV1322_GEMINI_ENABLED')&&Boolean(env('GEMINI_API_KEY'))&&/^gemini-[a-z0-9.-]{1,60}$/.test(env('GEMINI_MODEL'));
+   const configured=ownerGemini&&enabled('NV1322_GEMINI_ENABLED')&&Boolean(env('GEMINI_API_KEY'))&&/^gemini-[a-z0-9.-]{1,60}$/.test(env('GEMINI_MODEL'));
    const result=(state)=>reply(200,{gemini:state,checked_at:new Date().toISOString(),scope:'synthetic_read_intent'});
+   if(!ownerGemini)return result('not_authorized');
    if(!configured)return result('not_configured');
    if(body.allow_gemini!==true)return result('not_authorized');
    if(!await safeGeminiQuota(()=>checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor}))))return result('quota_or_unavailable');
@@ -194,7 +196,7 @@ Deno.serve(async req=>{
     if(candidate?.intent==='multi_read'){question=combined;parsed=candidate;}
    }
    if(localCanonical){question=localCanonical;parsed=parseBusinessQuery(question);}
-   if(!parsed&&enabled('NV1322_GEMINI_ENABLED')&&body.allow_gemini===true&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')&&privateIntentInput(question)&&await safeGeminiQuota(()=>checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor})))){
+   if(!parsed&&ownerGemini&&enabled('NV1322_GEMINI_ENABLED')&&body.allow_gemini===true&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')&&privateIntentInput(question)&&await safeGeminiQuota(()=>checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor})))){
     const canonical=await interpretGeminiRead(question,{key:env('GEMINI_API_KEY'),model:env('GEMINI_MODEL'),fetcher:fetch});
     if(canonical&&compatiblePeriod(question,canonical)){question=canonical;parsed=parseBusinessQuery(question);interpreted=Boolean(parsed);}
    }
@@ -205,7 +207,7 @@ Deno.serve(async req=>{
   if(body.action==='workspace'){
    const since=new Date(Date.now()-86400000).toISOString();
    const [products,web,whatsapp,errors,operations]=await Promise.all([commandCatalog(sb),countRows(sb.from('nv12_inbox').select('id',{count:'exact',head:true}).eq('status','pending').eq('channel','web')),countRows(sb.from('nv12_inbox').select('id',{count:'exact',head:true}).eq('status','pending').eq('channel','whatsapp')),countRows(sb.from('nv12_diagnostics').select('id',{count:'exact',head:true}).gte('created_at',since)),countRows(sb.from('nv12_audit').select('request_id',{count:'exact',head:true}).gte('created_at',since))]);
-   return reply(200,{source:'supabase',checked_at:new Date().toISOString(),products,counts:{web,whatsapp,errors,operations},configuration:{writes:writesEnabled(),web:enabled('NV12_PUBLIC_ENABLED'),web_chat:enabled('NV12_PUBLIC_ENABLED')&&enabled('NV12_PUBLIC_AI_ENABLED'),whatsapp:enabled('NV12_WHATSAPP_ENABLED'),meta_credentials_present:['META_PHONE_NUMBER_ID','META_APP_SECRET','META_VERIFY_TOKEN','META_ACCESS_TOKEN','META_GRAPH_VERSION'].every(k=>Boolean(env(k))),external_ai:enabled('NV1322_GEMINI_ENABLED')&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')?'configured_not_verified':'paused',pepe:'not_verified'}});
+   return reply(200,{source:'supabase',checked_at:new Date().toISOString(),products,counts:{web,whatsapp,errors,operations},configuration:{writes:writesEnabled(),web:enabled('NV12_PUBLIC_ENABLED'),web_chat:enabled('NV12_PUBLIC_ENABLED')&&enabled('NV12_PUBLIC_AI_ENABLED'),whatsapp:enabled('NV12_WHATSAPP_ENABLED'),meta_credentials_present:['META_PHONE_NUMBER_ID','META_APP_SECRET','META_VERIFY_TOKEN','META_ACCESS_TOKEN','META_GRAPH_VERSION'].every(k=>Boolean(env(k))),external_ai:ownerGemini&&enabled('NV1322_GEMINI_ENABLED')&&env('GEMINI_API_KEY')&&env('GEMINI_MODEL')?'configured_not_verified':'paused',pepe:'not_verified'}});
   }
   if(body.action==='overview'){const [products,inbox,diagnostics,audit]=await Promise.all([catalog(sb),checked(sb.from('nv12_inbox').select('id,channel,kind,status,data,created_at').order('created_at',{ascending:false}).limit(30)),checked(sb.from('nv12_diagnostics').select('kind,component,created_at').order('created_at',{ascending:false}).limit(50)),checked(sb.from('nv12_audit').select('actor,action,detail,created_at').order('created_at',{ascending:false}).limit(20))]);return reply(200,{products,inbox,diagnostics,audit});}
   if(body.action==='propose_command'||body.action==='propose_price'){

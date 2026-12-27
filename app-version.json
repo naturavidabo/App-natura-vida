@@ -1,8 +1,8 @@
 {
-  "version": "13.4.3",
-  "build": "2026-12-26-v13-4-3",
-  "channel": "stable",
-  "label": "Natura Vida V13.4.3 — Dictado visible e inventario natural",
-  "releasedAt": "2026-12-26T23:27:35.072Z",
-  "createdAt": "2026-12-26T23:27:35.072Z"
+  "version": "13.5.0",
+  "build": "2026-12-26-v13-5-0",
+  "channel": "candidate",
+  "label": "Natura Vida V13.5.0 — Núcleo y permisos de Pepe (candidato)",
+  "releasedAt": "2026-12-26T23:59:25.922Z",
+  "createdAt": "2026-12-26T23:59:25.922Z"
 }

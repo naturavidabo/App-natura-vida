@@ -7,3 +7,6 @@ verify_jwt = true
 
 [functions.nv-read-assistant]
 verify_jwt = true
+
+[functions.nv-pepe-pilot]
+verify_jwt = true

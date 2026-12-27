@@ -1,3 +1,4 @@
+import { geminiOwnerAllowed } from '../_shared/pepe-access.mjs';
 // Natura Vida V8.3.5 — Director Ejecutivo Proactivo: alertas, agenda, resúmenes y acciones supervisadas.
 // Secrets: GEMINI_API_KEY. Opcionales: GEMINI_MODEL, AI_DAILY_LIMIT, AI_ALLOWED_ORIGIN.
 import { createClient } from "npm:@supabase/supabase-js@2.111.0";
@@ -195,9 +196,10 @@ Deno.serve(async (req) => {
     const client = createClient(supabaseUrl, publishable, { global: { headers: { Authorization: authHeader } }, auth: { persistSession: false, autoRefreshToken: false } });
     const { data: userData, error: userError } = await client.auth.getUser();
     if (userError || !userData.user) return reply(401, { ok: false, code: "INVALID_SESSION", message: "La sesión no es válida." });
-    const { data: profile, error: profileError } = await client.from("profiles").select("id,commercial_role,status").eq("id", userData.user.id).maybeSingle();
-    if (profileError || !isCentralAdmin(profile as Record<string, unknown> | null)) return reply(403, { ok: false, code: "ADMIN_ONLY", message: "El motor IA está reservado al administrador central." });
+    const { data: profile, error: profileError } = await client.from("profiles").select("id,role,commercial_role,status").eq("id", userData.user.id).maybeSingle();
+    if (profileError || profile?.id !== userData.user.id || profile?.role !== "administrador" || !isCentralAdmin(profile as Record<string, unknown> | null)) return reply(403, { ok: false, code: "ADMIN_ONLY", message: "El motor IA está reservado al administrador central." });
 
+    if (!geminiOwnerAllowed(userData.user.id, Deno.env.get("NV_PEPE_GEMINI_OWNER_ID"))) return reply(403, { ok: false, code: "OWNER_ONLY", message: "Proveedor externo reservado al propietario autorizado." });
     const raw = await req.text();
     if (raw.length > 70000) return reply(413, { ok: false, code: "PAYLOAD_TOO_LARGE", message: "La consulta contiene demasiados datos." });
     let body;

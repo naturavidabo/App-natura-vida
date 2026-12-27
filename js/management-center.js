@@ -49,6 +49,7 @@
 
       { id: 'perfil', category: 'administracion', icon: '👤', title: 'Mi perfil, función y QR', subtitle: 'Identidad, rol, datos comerciales y cobros', tab: 'perfil', always: true },
       { id: 'ajustes', category: 'administracion', icon: '⚙️', title: 'Configuración del negocio', subtitle: 'Marca, contacto y parámetros', tab: 'ajustes', adminOnly: true },
+      { id: 'pepe-piloto', category: 'administracion', icon: '💬', title: 'Pepe · Mi actividad', subtitle: 'Consultas de tu actividad propia', tab: 'pepe-piloto', customVisible: () => window.NVPepePilot?.canShow()===true },
       { id: 'asistente-ia', category: 'administracion', icon: '<span class="nvAiMenuFace" aria-hidden="true"></span>', title: 'IA y canales', subtitle: 'Órdenes, análisis, WhatsApp, tienda y conectores', tab: 'centro-inteligente', adminOnly: true },
       { id: 'instalar-app', category: 'administracion', icon: '📲', title: 'Instalar aplicación', subtitle: 'Acceso directo en tu dispositivo', handler: () => window.NVInstall?.show(), always: true },
       { id: 'compartir-app', category: 'administracion', icon: '🔗', title: 'Compartir aplicación', subtitle: 'Enviar enlace oficial', handler: () => window.NVInstall?.share(), always: true },
