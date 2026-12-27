@@ -64,3 +64,5 @@ export async function interpretGeminiRead(question,{key,model,fetcher=fetch}={})
   return value&&Object.keys(value).length===1&&Object.hasOwn(safeIntents,value.intent)?safeIntents[value.intent]:null;
  }catch{return null;}
 }
+
+export { geminiOwnerAllowed } from '../_shared/pepe-access.mjs';

@@ -21,15 +21,15 @@ function readonly(table) {
 function createClient(_url,key,opts) {
  if(key==='test-public'){
   scopedCount++;
-  assert.equal(opts.global.headers.Authorization,'Bearer admin');
+  assert.equal(opts.global.headers.Authorization,'Bearer 12345678-1234-4123-8123-123456789abc');
   return {from:readonly,rpc:async name=>{assert.equal(name,'nv131_inventory_balance');return {data:{p100:-4}};}};
  }
  assert.equal(key,'test-service');
- return {auth:{getUser:async token=>({data:{user:token==='bad'?null:{id:token}}})},from(table){assert.equal(table,'profiles');const q={select(){return q},eq(_k,id){q.id=id;return q;},maybeSingle(){return Promise.resolve({data:{id:q.id,commercial_role:q.id==='admin'?'central_admin':'field_seller',role:q.id==='admin'?'administrador':'representante',status:'activo'}});}};return q;},rpc(name){if(name==='nv1322_take_gemini_quota')return Promise.resolve({data:geminiQuota});if(name!=='nv12_take_quota')writeCount++;return Promise.resolve({data:true});}};
+ return {auth:{getUser:async token=>({data:{user:token==='bad'?null:{id:token}}})},from(table){assert.equal(table,'profiles');const q={select(){return q},eq(_k,id){q.id=id;return q;},maybeSingle(){return Promise.resolve({data:{id:q.id,commercial_role:q.id==='12345678-1234-4123-8123-123456789abc'?'central_admin':'field_seller',role:q.id==='12345678-1234-4123-8123-123456789abc'?'administrador':'representante',status:'activo'}});}};return q;},rpc(name){if(name==='nv1322_take_gemini_quota')return Promise.resolve({data:geminiQuota});if(name!=='nv12_take_quota')writeCount++;return Promise.resolve({data:true});}};
 }
 const file=fs.readFileSync(new URL('../supabase/functions/nv-agent/index.ts',import.meta.url),'utf8').replace(/^import .*;\s*$/gm,'');
 vm.runInNewContext(file,{...core,...natural,parseCommand,proposal,commandGuidance,answerBusinessQuery,parseBusinessQuery,createClient,Response,Request,URL,TextDecoder,Uint8Array,TextEncoder,crypto,console,fetch:async(url,opts)=>{geminiCalls++;assert.equal(JSON.parse(opts.body).contents[0].parts[0].text,'como esta la facturacion de la empresa hoy');return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:'{"intent":"today"}'}]}}]})};},Deno:{env:{get:key=>env[key]},serve:f=>{handler=f;}}});
-const ask=async(question,{actor='admin',origin='https://preview.invalid',allow_gemini=false}={})=>{
+const ask=async(question,{actor='12345678-1234-4123-8123-123456789abc',origin='https://preview.invalid',allow_gemini=false}={})=>{
  const r=await handler(new Request('https://test.invalid/functions/v1/nv-agent/admin',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+actor},body:JSON.stringify({action:'business_query',question,allow_gemini})}));
  return {s:r.status,data:await r.json()};
 };
@@ -51,14 +51,15 @@ assert.equal(calls.length,before);assert.equal(writeCount,0);
 console.log('Consultas Edge: sesión y origen, lector con JWT y RLS, lectura confirmada, fallo sin cero ficticio y ninguna escritura.');
 
 badRead=false;
-env.NV1322_GEMINI_ENABLED='true';env.GEMINI_API_KEY='fixture-not-a-key';env.GEMINI_MODEL='gemini-3.1-flash-lite';
+env.NV1322_GEMINI_ENABLED='true';env.NV_PEPE_GEMINI_OWNER_ID='12345678-1234-4123-8123-123456789abc';env.GEMINI_API_KEY='fixture-not-a-key';env.GEMINI_MODEL='gemini-3.1-flash-lite';
 const freeForm='como esta la facturacion de la empresa hoy';
 assert.equal((await ask(freeForm)).data.intent,'unsupported');assert.equal(geminiCalls,0);
+delete env.NV_PEPE_GEMINI_OWNER_ID;assert.equal((await ask(freeForm,{allow_gemini:true})).data.intent,'unsupported');assert.equal(geminiCalls,0);env.NV_PEPE_GEMINI_OWNER_ID='12345678-1234-4123-8123-123456789abc';
 const hybrid=await ask(freeForm,{allow_gemini:true});assert.equal(hybrid.data.interpreter,'gemini');assert.equal(hybrid.data.total_bob,52.5);assert.equal(geminiCalls,1);
 assert.equal((await ask('facturacion de Juan Perez hoy',{allow_gemini:true})).data.interpreter,'local');assert.equal(geminiCalls,1);
-const probe=async(actor='admin',allow_gemini=true)=>{const r=await handler(new Request('https://test.invalid/functions/v1/nv-agent/admin',{method:'POST',headers:{Origin:'https://preview.invalid',Authorization:'Bearer '+actor},body:JSON.stringify({action:'agent_probe',allow_gemini})}));return {s:r.status,data:await r.json()};};
+const probe=async(actor='12345678-1234-4123-8123-123456789abc',allow_gemini=true)=>{const r=await handler(new Request('https://test.invalid/functions/v1/nv-agent/admin',{method:'POST',headers:{Origin:'https://preview.invalid',Authorization:'Bearer '+actor},body:JSON.stringify({action:'agent_probe',allow_gemini})}));return {s:r.status,data:await r.json()};};
 assert.equal((await probe('seller')).s,403);
-assert.equal((await probe('admin',false)).data.gemini,'not_authorized');
+assert.equal((await probe('12345678-1234-4123-8123-123456789abc',false)).data.gemini,'not_authorized');
 assert.equal(geminiCalls,1);
 assert.equal((await probe()).data.gemini,'verified');assert.equal(geminiCalls,2);
 geminiQuota=false;assert.equal((await probe()).data.gemini,'quota_or_unavailable');assert.equal(geminiCalls,2);assert.equal((await ask(freeForm,{allow_gemini:true})).data.intent,'unsupported');assert.equal(geminiCalls,2);assert.equal(writeCount,0);

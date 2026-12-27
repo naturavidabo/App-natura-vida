@@ -136,6 +136,7 @@
     if (!requireAuth()) return false;
     const always = ['inicio','mas','perfil','inbox','actualizaciones'];
     if (always.includes(tab)) return true;
+    if (tab === 'pepe-piloto') return window.NVPepePilot?.canShow()===true;
     if (tab === 'centro-inteligente') return !!(window.isAdmin && isAdmin());
     if (tab === 'asistente-ia') return !!(window.isAdmin && isAdmin());
     if (isAdmin()) return !['compra','perfil-cambio'].includes(tab);
@@ -413,6 +414,7 @@
       case 'ajustes': isAdmin() ? renderSettings() : renderProfileV7(); break;
       case 'reglas-comerciales': isAdmin() && window.renderCommercialRulesV807 ? renderCommercialRulesV807() : renderProfileV7(); break;
       case 'centro-inteligente': window.renderIntelligentHubV121 ? window.renderIntelligentHubV121() : renderInicioV7(); break;
+      case 'pepe-piloto': window.NVPepePilot?.canShow() ? window.NVPepePilot.render() : renderInicioV7(); break;
       case 'asistente-ia': isAdmin() && window.renderAIAssistantV9 ? renderAIAssistantV9() : renderInicioV7(); break;
       case 'mas': renderMasV7(); break;
       default: renderInicioV7();
