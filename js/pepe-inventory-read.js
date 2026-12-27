@@ -131,8 +131,8 @@
     if(!Number.isSafeInteger(remaining)||remaining<0||remaining>1000000000||remaining<Number(k.committed))return response('No es viable con el saldo verificado: '+p.name+' · registrado '+k.physical+', comprometido '+k.committed+'. El movimiento dejaría compromisos sin cubrir. No se guardó nada.');
     if(metric==='transfer_preview'){
      if(!Array.isArray(extras.points))throw Error('Destino no verificado');
-     const targets=extras.points.filter(x=>normalize(x.name)===query.target&&x.status==='active');
-     if(targets.length!==1)return response('No encontré un único punto activo con ese nombre. Verifica el destino. No se movió stock.',true);
+     const targets=extras.points.filter(x=>normalize(x.name)===query.target&&x.status==='active'&&typeof extras.centralActor==='string'&&x.owner_user_id===extras.centralActor);
+     if(targets.length!==1)return response('No encontré un único punto activo de tu titularidad central con ese nombre. Verifica el destino. No se movió stock.',true);
      return response('Vista previa de transferencia: '+p.name+' · '+query.quantity+' u. del stock central hacia '+targets[0].name+'. Saldo central registrado resultante '+remaining+' u.; comprometido '+k.committed+' u. No se ejecutó: revisa el movimiento en el módulo de puntos de stock.');
     }
     return response('Vista previa de ajuste: '+p.name+' · registrado '+k.physical+' → '+remaining+' u.; comprometido '+k.committed+' u.; disponible resultante '+(remaining-Number(k.committed))+' u. No se ejecutó. Revisa el ajuste en Inventario; el escritor actual de Pepe solo permite ingresos positivos.');
@@ -236,7 +236,7 @@
    else extras.detail={source:'supabase',scope:'central',snapshot:'per_product',checked_at:new Date().toISOString(),rows:[]};
   }
   if(metric==='materials')extras.materials=await all('raw_materials','id,name,category,unit,stock,min_stock,active',q=>q.eq('active',true),'id');
-  if(metric==='transfer_preview')extras.points=await all('stock_points','id,name,status',q=>q,'id');
+  if(metric==='transfer_preview'){extras.centralActor=owner;extras.points=await all('stock_points','id,name,status,owner_user_id',q=>q.eq('owner_user_id',owner),'id');}
   if(metric==='points'){
    extras.points=await all('stock_points','id,name,status',q=>q,'id');
    extras.pointStock=await all('stock_point_balances','point_id,product_id,quantity',q=>q.order('point_id'),'product_id');

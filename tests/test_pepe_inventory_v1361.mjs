@@ -22,7 +22,8 @@ let plan=op('Retira 5 unidades del stock de SKU COCO-500');assert.equal(plan.met
 assert.match(summary(plan,products,balances,{detail:detailA}).answer,/10 → 5/);
 assert.match(summary(op('Ajusta el stock de SKU COCO-500 a 2 unidades'),products,balances,{detail:detailA}).answer,/No es viable/);
 plan=op('Transfiere 5 unidades de SKU COCO-500 desde el stock central al punto Norte');
-assert.match(summary(plan,products,balances,{detail:detailA,points:[{id:'p',name:'Norte',status:'active'}]}).answer,/No se ejecutó/);
+assert.match(summary(plan,products,balances,{detail:detailA,centralActor:'admin',points:[{id:'p',name:'Norte',status:'active',owner_user_id:'admin'}]}).answer,/No se ejecutó/);
+assert.match(summary(plan,products,balances,{detail:detailA,centralActor:'admin',points:[{id:'p',name:'Norte',status:'active',owner_user_id:'regional'}]}).answer,/No encontré/);
 assert.equal(op('Transfiere 5 unidades a otro representante').metric,'operation_guidance');
 assert.equal(op('No retira 5 unidades de aceite').metric,'operation_guidance');
 assert.equal(op('Cambia el precio público de aceite a 15'),null);
