@@ -1557,15 +1557,28 @@
       .replace(/(?:\s*[,;]\s*|\s+[¿])(?:¿?no\??|por favor)[.!?\s]*$/i,'').replace(/[,;]+$/,'').trim();
     const lookup=lookupText.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const clientCountLookup=isClientCountQuestionV1322(lookup);
-    const legacyInventoryGroup=window.NVPepeInventoryRead?.parse(q);
-    const extendedCandidate=window.NVPepeInventoryRead?.parseExtended(q);
+    const inventoryFollow=window.NVPepeInventoryRead?.inventoryFollowup(q,readConversation(),contextScopeV134(),now);
+    if(inventoryFollow?.clarify){
+      if(pendingQuestion)return;
+      const id=uid();addEntry({role:'user',text:q,requestId:id,at:now});
+      if(input){input.value='';autoGrowComposerV831(input);}clearComposerDraft();
+      addEntry({role:'assistant',requestId:id,at:Date.now(),response:{title:'¿De qué producto?',body:'Indica el producto o presentación para consultar el dato actualizado. No hay un contexto de inventario reciente verificado.',engine:'local',readOnlyQuery:true}});renderConversation(true);return;
+    }
+    const legacyInventoryGroup=inventoryFollow?null:window.NVPepeInventoryRead?.parse(q);
+    const extendedCandidate=inventoryFollow||window.NVPepeInventoryRead?.parseInventoryOperation(q)||window.NVPepeInventoryRead?.parseExtended(q);
     const inventoryExtended=legacyInventoryGroup&&extendedCandidate?.metric==='available'?null:extendedCandidate;
     const inventoryGroup=inventoryExtended||legacyInventoryGroup;
+    if(inventoryExtended?.metric==='operation_guidance'){
+        if(pendingQuestion)return;
+        const id=uid();addEntry({role:'user',text:q,requestId:id,at:now});
+        if(input){input.value='';autoGrowComposerV831(input);}clearComposerDraft();
+        addEntry({role:'assistant',requestId:id,at:Date.now(),response:{title:'Revisemos el movimiento',body:'No ejecuté cambios. Para una salida indica «Retira 5 unidades del stock de SKU …»; para ajuste «Ajusta el stock de SKU … a 12 unidades»; para traslado «Transfiere 5 unidades de SKU … desde el stock central al punto …». Estas órdenes generan una vista previa, no un movimiento.',engine:'local',readOnlyQuery:true,action:{tab:'inventario',label:'Abrir inventario'}}});renderConversation(true);return;
+    }
     const clientLookup=/^(?:clientes?\b|clientas?\b|(?:quiero (?:buscar|encontrar)|busca(?:r|me)?)\s+)/.test(lookup)
       ||/^(?:muestra(?:me)?|lista|dame)\b.*\b(?:clientes?|clientas?)\b/.test(lookup);
     const bareName=lookupText.match(/^(?:busca(?:r|me)?|quiero (?:buscar|encontrar))\s+(?:a\s+)?([\p{L}][\p{L}\p{M}' -]{1,75})$/iu)?.[1];
     const plainName=bareName?.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    const follow=window.NV134Context?.followup(q,readConversation(),contextScopeV134(),now);
+    const follow=inventoryFollow?null:window.NV134Context?.followup(q,readConversation(),contextScopeV134(),now);
     if(follow?.clarify){
       if(pendingQuestion)return;
       const id=uid();addEntry({role:'user',text:q,requestId:id,at:now});
@@ -1668,14 +1681,14 @@
         catch(_){attemptedLive=true;}
       }
       if(inventoryGroup){
-        const unavailable={title:'Inventario sin verificar',body:'No pude consultar las existencias actuales en Supabase. No asumiré que están agotadas.',engine:'unverified',readOnlyQuery:true,action:{tab:'inventario',label:'Abrir inventario'}};
+        const unavailable={title:'Inventario sin verificar',body:'No pude verificar esta consulta de inventario en Supabase. Especifica una presentación o grupo más pequeño; no asumiré datos faltantes.',engine:'unverified',readOnlyQuery:true,action:{tab:'inventario',label:'Abrir inventario'}};
         response=unavailable;
         const owner=window.AppState?.session?.onlineUserId;
         const valid=id=>!!owner&&(!id||id===owner)&&adminAllowed()&&window.AppState?.session?.onlineUserId===owner;
         if(!options.localOnly&&navigator.onLine&&valid()){
           try{
             const result=await withTimeout((inventoryExtended?window.NVPepeInventoryRead.readExtended(inventoryExtended,getSupabaseForAI(),valid):window.NVPepeInventoryRead.read(inventoryGroup,getSupabaseForAI(),valid)),10000);
-            if(valid())response={title:inventoryExtended?'Consulta de inventario':'Existencias disponibles',body:esc(result.answer),engine:result.partial?'partial-verified':'supabase',readOnlyQuery:true,diagnostic:inventoryExtended?'Lectura de inventario en Supabase.':'Saldo central después de compromisos.',action:{tab:'inventario',label:'Abrir inventario'}};
+            if(valid())response={title:inventoryExtended?'Consulta de inventario':'Existencias disponibles',body:esc(result.answer),engine:result.partial?'partial-verified':'supabase',readOnlyQuery:true,diagnostic:inventoryExtended?'Lectura de inventario en Supabase.':'Saldo central después de compromisos.',action:{tab:['materials','lots'].includes(inventoryExtended?.metric)?'produccion':'inventario',label:['materials','lots'].includes(inventoryExtended?.metric)?'Abrir producción':'Abrir inventario'},nv136InventoryContext:result.partial?null:window.NVPepeInventoryRead.makeContext(inventoryGroup,contextScopeV134())};
           }catch(_){}
         }
       } else if(financialEstimate){

@@ -10,7 +10,7 @@ function ownFilter(question){
  const wanted=ownTokens(raw);return wanted.length&&wanted.some(t=>/^[a-z]{3,}$/.test(t)&&t!=='ml')?wanted:null;
 }
 function ownTokens(s){
- return norm(s).replace(/(\d+)\s*(?:mililitros?|ml)\b/g,'$1 ml').replace(/\b(\d+)\s*(?:litros?|l)\b/g,(_,n)=>String(Number(n)*1000)+' ml').match(/[a-z0-9]+/g)?.filter(t=>!['de','del','la','el','los','las','unidades','unidad','frasco','frascos'].includes(t)).map(t=>({aceites:'aceite',cremas:'crema',jabones:'jabon',geles:'gel',gotas:'gota'}[t]||t))||[];
+ return norm(s).replace(/\b(quinientos|mil|doscientos|cien)\s*(?:ml|mililitros?)\b/g,(_,n)=>({quinientos:500,mil:1000,doscientos:200,cien:100}[n])+' ml').replace(/\bmedio litro\b/g,'500 ml').replace(/\b(?:un|uno) litro\b/g,'1000 ml').replace(/(\d+)\s*(?:mililitros?|ml)\b/g,'$1 ml').replace(/\b(\d+)\s*(?:litros?|l)\b/g,(_,n)=>String(Number(n)*1000)+' ml').match(/[a-z0-9]+/g)?.filter(t=>!['de','del','la','el','los','las','unidades','unidad','frasco','frascos'].includes(t)).map(t=>({aceites:'aceite',cremas:'crema',jabones:'jabon',geles:'gel',gotas:'gota'}[t]||t))||[];
 }
 function ownMatches(name,wanted){if(!wanted)return true;const n=ownTokens(name),pairs=t=>t.map((x,i)=>/^\d+$/.test(x)&&t[i+1]==='ml'?x+' ml':null).filter(Boolean);return wanted.every(t=>n.includes(t))&&pairs(wanted).every(x=>pairs(n).includes(x));}
 function parse(question){

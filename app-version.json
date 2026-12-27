@@ -1,8 +1,8 @@
 {
-  "version": "13.6.0",
-  "build": "2026-12-27-v13-6-0",
+  "version": "13.6.1",
+  "build": "2026-12-27-v13-6-1",
   "channel": "candidate",
-  "label": "Natura Vida V13.6.0 — Pepe Inventario (candidato)",
-  "releasedAt": "2026-12-27T00:29:22.174Z",
-  "createdAt": "2026-12-27T00:29:22.174Z"
+  "label": "Natura Vida V13.6.1 — Consolidación de Pepe Inventario (candidato)",
+  "releasedAt": "2026-12-27T01:07:42.061Z",
+  "createdAt": "2026-12-27T01:07:42.061Z"
 }

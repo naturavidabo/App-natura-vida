@@ -1,3 +1,4 @@
+import { inventoryDetailIds, getInventoryDetail } from './inventory-detail.mjs';
 import { createClient } from 'npm:@supabase/supabase-js@2.111.0';
 import { commandGuidance, parseCommand, proposal } from './commands.mjs';
 import { answerBusinessQuery, parseBusinessQuery } from './business-query.mjs';
@@ -182,6 +183,12 @@ Deno.serve(async req=>{
    if(!await safeGeminiQuota(()=>checked(sb.rpc('nv1322_take_gemini_quota',{p_actor:actor}))))return result('quota_or_unavailable');
    const canonical=await interpretGeminiRead('como esta la facturacion de la empresa hoy',{key:env('GEMINI_API_KEY'),model:env('GEMINI_MODEL'),fetcher:fetch});
    return result(canonical==='Ventas de hoy'?'verified':canonical?'unexpected_intent':'not_verified');
+  }
+  // Existing service-only RPC is exposed solely through the authenticated central route.
+  if(body.action==='inventory_stock_detail'){
+   const ids=inventoryDetailIds(body);if(!ids)return reply(400,{error:'Selecciona entre 1 y 20 presentaciones.'});
+   try{return reply(200,await getInventoryDetail(ids,id=>checked(sb.rpc('nv131_stock_balance',{p_product:id})),async()=>await admin(req,sb)===actor));}
+   catch(e){if(e.message==='ACCESS_REVOKED')return reply(403,{error:'Acceso revocado'});throw e;}
   }
   if(body.action==='business_query'){
    if(typeof body.question!=='string'||body.question.trim().length<2||body.question.length>300)
