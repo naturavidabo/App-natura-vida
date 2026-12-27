@@ -35,7 +35,7 @@
    }finally{busy=false;if(valid())send.disabled=false;}
   }
   form.onsubmit=e=>{e.preventDefault();void submit(input.value);};
-  for(const q of ['Mi stock','Mis ventas de hoy','Cuántos clientes tengo']){const b=element('button',q,'btn outline');b.type='button';b.onclick=()=>{input.value=q;void submit(q);};presets.append(b);}
+  for(const q of ['Mi stock','Cuántos aceites de 500 ml tengo','Mis ventas de hoy','Cuántos clientes tengo']){const b=element('button',q,'btn outline');b.type='button';b.onclick=()=>{input.value=q;void submit(q);};presets.append(b);}
   panel.append(presets,form,status,output);host.append(head,panel);
   const guard=setInterval(()=>{if(!valid()){clearInterval(guard);if(host.contains(panel)){output.replaceChildren();input.value='';panel.replaceChildren(element('p','Sesión finalizada.'));}}},500);
  }

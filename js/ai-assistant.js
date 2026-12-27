@@ -1557,7 +1557,10 @@
       .replace(/(?:\s*[,;]\s*|\s+[¿])(?:¿?no\??|por favor)[.!?\s]*$/i,'').replace(/[,;]+$/,'').trim();
     const lookup=lookupText.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const clientCountLookup=isClientCountQuestionV1322(lookup);
-    const inventoryGroup=window.NVPepeInventoryRead?.parse(q);
+    const legacyInventoryGroup=window.NVPepeInventoryRead?.parse(q);
+    const extendedCandidate=window.NVPepeInventoryRead?.parseExtended(q);
+    const inventoryExtended=legacyInventoryGroup&&extendedCandidate?.metric==='available'?null:extendedCandidate;
+    const inventoryGroup=inventoryExtended||legacyInventoryGroup;
     const clientLookup=/^(?:clientes?\b|clientas?\b|(?:quiero (?:buscar|encontrar)|busca(?:r|me)?)\s+)/.test(lookup)
       ||/^(?:muestra(?:me)?|lista|dame)\b.*\b(?:clientes?|clientas?)\b/.test(lookup);
     const bareName=lookupText.match(/^(?:busca(?:r|me)?|quiero (?:buscar|encontrar))\s+(?:a\s+)?([\p{L}][\p{L}\p{M}' -]{1,75})$/iu)?.[1];
@@ -1607,10 +1610,10 @@
       renderConversation(true);renderThreadPanelV825();
       return;
     }
-    if(window.nv12IsInventoryCommand?.(q)&&(options.localOnly||directorModeV830==='analyze')){
+    if(!inventoryExtended&&window.nv12IsInventoryCommand?.(q)&&(options.localOnly||directorModeV830==='analyze')){
       if(pendingQuestion)return;const id=uid();addEntry({role:'user',text:q,requestId:id,at:now});if(input){input.value='';autoGrowComposerV831(input);}clearComposerDraft();addEntry({role:'assistant',requestId:id,at:Date.now(),response:{title:'Orden de inventario reconocida',body:'Estás en modo de análisis. Cambia a Automático o Preparar para revisar esta operación. No modifiqué precios ni stock.',engine:'local',readOnlyQuery:true}});renderConversation(true);renderThreadPanelV825();return;
     }
-    if(!options.localOnly && directorModeV830!=='analyze' && window.nv12IsInventoryCommand?.(q)){
+    if(!inventoryExtended&&!options.localOnly && directorModeV830!=='analyze' && window.nv12IsInventoryCommand?.(q)){
       const author=userKey(), id=uid();
       const opened=window.nv12OpenCommand(q,(result,instruction)=>{
         if(userKey()!==author||!adminAllowed())return;
@@ -1671,8 +1674,8 @@
         const valid=id=>!!owner&&(!id||id===owner)&&adminAllowed()&&window.AppState?.session?.onlineUserId===owner;
         if(!options.localOnly&&navigator.onLine&&valid()){
           try{
-            const result=await withTimeout(window.NVPepeInventoryRead.read(inventoryGroup,getSupabaseForAI(),valid),10000);
-            if(valid())response={title:'Existencias disponibles',body:esc(result.answer),engine:result.partial?'partial-verified':'supabase',readOnlyQuery:true,diagnostic:'Saldo central después de compromisos.',action:{tab:'inventario',label:'Abrir inventario'}};
+            const result=await withTimeout((inventoryExtended?window.NVPepeInventoryRead.readExtended(inventoryExtended,getSupabaseForAI(),valid):window.NVPepeInventoryRead.read(inventoryGroup,getSupabaseForAI(),valid)),10000);
+            if(valid())response={title:inventoryExtended?'Consulta de inventario':'Existencias disponibles',body:esc(result.answer),engine:result.partial?'partial-verified':'supabase',readOnlyQuery:true,diagnostic:inventoryExtended?'Lectura de inventario en Supabase.':'Saldo central después de compromisos.',action:{tab:'inventario',label:'Abrir inventario'}};
           }catch(_){}
         }
       } else if(financialEstimate){
