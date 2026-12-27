@@ -18,3 +18,6 @@ Sobre V13.6.0, sin publicar, sin migraciones ni cambio de flags. No avanzar a V1
 5. Solo tras aprobación: promoción de V13.5 y V13.6 en orden, Edge Functions, comprobación de rol y activación individual del piloto. Gemini exclusivo de propietario según configuración del servidor.
 
 Pruebas: tests/test_pepe_inventory_v1361.mjs, test_pepe_inventory_v136.js, test_pepe_inventory_read_v1342.js y test_pepe_pilot_v135.mjs. CI general y validación de interfaz aislada.
+
+## Borrador del escritor seguro
+`docs/sql-candidates/nv1361_inventory_movement_review.sql` es una propuesta de función service-only para retiro, ajuste y transferencia central a punto propio. No es migración, no se instala automáticamente y no tiene enlace a un botón ni endpoint de aplicación. Incluye identidad, motivo, idempotencia por actor/UUID, verificación de valores esperados y compromisos, bloqueo, actualización de ambos saldos en transferencia y auditoría. Falta ejecutar el SQL en un entorno aislado y validar concurrencia, rollback por error de inserción, reintento con UUID igual vs distinto motivo/destino, permisos denegados y flujos existentes. No usar sobre producción.
