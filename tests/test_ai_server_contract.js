@@ -1,5 +1,5 @@
 const fs=require('node:fs');const vm=require('node:vm');const assert=require('node:assert/strict');const {stripTypeScriptTypes}=require('node:module');
-const source=fs.readFileSync(require('node:path').join(__dirname,'../supabase/functions/nv-ai-assistant/index.ts'),'utf8').replace(/^import .*;$/m,'');
+const source=fs.readFileSync(require('node:path').join(__dirname,'../supabase/functions/nv-ai-assistant/index.ts'),'utf8').replace(/^import .*;$/gm,'');
 const env={AI_PROVIDER:'openai',AI_MODEL:'test-model'};let calls=[];let answer;
 const context=vm.createContext({Deno:{env:{get:k=>env[k]},serve:()=>{}},AbortSignal,Date,fetch:async(url,opts)=>{calls.push({url,opts});return {ok:true,json:async()=>({choices:[{message:{content:JSON.stringify(answer)}}]})}}});
 vm.runInContext(stripTypeScriptTypes(source),context);
