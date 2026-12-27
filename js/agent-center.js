@@ -138,6 +138,7 @@
   if(!response.ok)throw Error('Consulta no verificada.');
   return response.json();
  };
+ window.nv136AskStockDetail=async ids=>{if(!active()||navigator.onLine===false)throw Error('Sesión no autorizada');return call('admin',{action:'inventory_stock_detail',product_ids:ids});};
  window.nv1322AgentHealth=()=>call('admin',{action:'agent_health'});
  window.nv134ProbeGemini=()=>call('admin',{action:'agent_probe',allow_gemini:window.NATURA_ONLINE_CONFIG?.agentGeminiIntentEnabled===true});
  window.nv12IsInventoryCommand=inventoryCommandIntent;

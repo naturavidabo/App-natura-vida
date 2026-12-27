@@ -1,6 +1,18 @@
 import { pepeAccess } from '../_shared/pepe-access.mjs';
 import { boliviaSalesBounds } from '../nv-agent/business-query.mjs';
 const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+// Own-stock filters never select external catalog rows or central stock.
+function ownFilter(question){
+ const q=norm(question).replace(/^[¿¡]+|[?.!]+$/g,'').replace(/^(?:pepe[, ]+|por favor[, ]+)/,'').replace(/^¿/,'');
+ const m=q.match(/^(?:mi stock de (.+)|cuant[oa]s? (.+?) (?:tengo|me quedan|me quedan disponibles)(?: en mi stock)?|cuantas unidades tengo de (.+))$/);
+ const raw=m?.slice(1).find(Boolean);
+ if(!raw||raw.length>90||!/^[a-z0-9 .()/-]+$/.test(raw)||/\b(?:no|sin|excepto|menos|y|o|clientes?|ventas?|pedidos?|precio|costo|central|representantes?|otro|otra|ayer|hoy|semana|mes|cambia|agrega|descuenta|transfiere|registra|elimina)\b/.test(raw))return null;
+ const wanted=ownTokens(raw);return wanted.length&&wanted.some(t=>/^[a-z]{3,}$/.test(t)&&t!=='ml')?wanted:null;
+}
+function ownTokens(s){
+ return norm(s).replace(/\b(quinientos|mil|doscientos|cien)\s*(?:ml|mililitros?)\b/g,(_,n)=>({quinientos:500,mil:1000,doscientos:200,cien:100}[n])+' ml').replace(/\bmedio litro\b/g,'500 ml').replace(/\b(?:un|uno) litro\b/g,'1000 ml').replace(/(\d+)\s*(?:mililitros?|ml)\b/g,'$1 ml').replace(/\b(\d+)\s*(?:litros?|l)\b/g,(_,n)=>String(Number(n)*1000)+' ml').match(/[a-z0-9]+/g)?.filter(t=>!['de','del','la','el','los','las','unidades','unidad','frasco','frascos'].includes(t)).map(t=>({aceites:'aceite',cremas:'crema',jabones:'jabon',geles:'gel',gotas:'gota'}[t]||t))||[];
+}
+function ownMatches(name,wanted){if(!wanted)return true;const n=ownTokens(name),pairs=t=>t.map((x,i)=>/^\d+$/.test(x)&&t[i+1]==='ml'?x+' ml':null).filter(Boolean);return wanted.every(t=>n.includes(t))&&pairs(wanted).every(x=>pairs(n).includes(x));}
 function parse(question){
  const q=norm(question).replace(/^[¿¡]+|[?.!]+$/g,'').replace(/^(?:pepe[, ]+|por favor[, ]+)/,'').replace(/^¿/,'');
  if(!q||q.length>200)return null;
@@ -52,7 +64,8 @@ export function createPepePilotHandler({env,createClient,now=()=>new Date()}){
    const profile=async()=>{const r=await reader.from('profiles').select('id,role,commercial_role,status').eq('id',actor).maybeSingle();if(r.error)throw Error('profile');return r.data;};
    const policy=pepeAccess(actor,await profile(),env);
    if(!policy.allowed||policy.scope!=='own')return reply(403,{error:'Piloto no habilitado para esta cuenta.'});
-   const intent=parse(body.question);
+   const baseIntent=parse(body.question),stockFilter=baseIntent?null:ownFilter(body.question);
+   const intent=baseIntent||(stockFilter?'own_stock':null);
    if(!policy.capabilities.includes(intent))return reply(200,{intent:'unsupported',source:null,answer:'Este piloto consulta tu propio stock, tus ventas de hoy y el total de tus clientes. No ejecuta cambios.'});
    const checkedAt=now();let result;
    if(intent==='own_stock'){
@@ -67,11 +80,12 @@ export function createPepePilotHandler({env,createClient,now=()=>new Date()}){
      for(const row of data)byId.set(row.id,row);
     }
     if(stock.some(r=>!byId.has(r.product_id)||quantity(r.stock)===null||quantity(r.stock)<0))throw Error('stock_unknown');
-    const rows=stock.filter(r=>byId.get(r.product_id).status==='active').map(r=>({name:byId.get(r.product_id).name,stock:quantity(r.stock)}));
+    const active=stock.filter(r=>byId.get(r.product_id).status==='active');
+    const rows=active.filter(r=>ownMatches(byId.get(r.product_id).name,stockFilter)).map(r=>({name:byId.get(r.product_id).name,stock:quantity(r.stock)}));
     const total=rows.reduce((sum,r)=>sum+r.stock,0);
     if(!Number.isSafeInteger(total))throw Error('overflow');
-    const available=rows.filter(r=>r.stock>0), omitted=stock.length-rows.length;
-    result={answer:'Tienes '+total+' unidades registradas en '+available.length+' productos activos con saldo positivo de tu stock propio.'+(omitted?' Se excluyen '+omitted+' registros de productos inactivos.':''),rows:available.slice(0,30),count:available.length,total_units:total};
+    const available=rows.filter(r=>r.stock>0), omitted=stock.length-active.length;
+    result={answer:(stockFilter?'En las presentaciones coincidentes, tienes ':'Tienes ')+total+' unidades registradas en '+available.length+' productos activos con saldo positivo de tu stock propio.'+(omitted?' Se excluyen '+omitted+' registros de productos inactivos.':''),rows:available.slice(0,30),count:available.length,total_units:total};
    }else if(intent==='own_sales_today'){
     const {from,to}=boliviaSalesBounds(checkedAt,'today');
     const rows=await pages(reader,'sales','id,seller_user_id,total,voided:payload->voided,deleted:payload->deletedAt,payment_status:payload->>paymentStatus,created_at','id',q=>q.eq('seller_user_id',actor).gte('created_at',from).lt('created_at',to));
